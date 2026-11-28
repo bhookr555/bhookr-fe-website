@@ -18,11 +18,11 @@ import {
   Eye,
   FileText,
   RotateCw,
-  UtensilsCrossed,
   Link2,
   X,
 } from "lucide-react";
 import type { CrmRole } from "@/lib/crm/auth";
+import { BrandMark } from "@/components/crm/brand-mark";
 import {
   type CrmModule,
   type PermissionMatrix,
@@ -105,9 +105,7 @@ export function CrmSidebar({
         aria-label="CRM navigation"
       >
         <div className={`flex h-16 shrink-0 items-center gap-3 border-b border-white/10 ${rail ? "md:justify-center md:px-0" : ""} px-5`}>
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-crm bg-crm-red text-white">
-            <UtensilsCrossed className="h-4 w-4" aria-hidden />
-          </span>
+          <BrandMark size={32} />
           <div className={`leading-tight ${rail ? "md:hidden" : ""}`}>
             <p className="crm-display text-lg text-white">Bhookr</p>
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-cream/50">

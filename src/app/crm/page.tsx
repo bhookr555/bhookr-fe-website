@@ -14,8 +14,8 @@ import {
   Mail,
   ShieldCheck,
   UserRound,
-  UtensilsCrossed,
 } from "lucide-react";
+import { BrandMark } from "@/components/crm/brand-mark";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { auth, isFirebaseConfigured } from "@/lib/firebase/config";
 import {
@@ -136,9 +136,7 @@ export default function CrmLoginPage() {
           aria-hidden
         />
         <div className="relative flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-crm bg-crm-red text-white">
-            <UtensilsCrossed className="h-5 w-5" aria-hidden />
-          </span>
+          <BrandMark size={40} />
           <div className="leading-tight">
             <p className="crm-display text-xl text-white">Bhookr</p>
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-cream/50">Sales CRM</p>
@@ -163,9 +161,7 @@ export default function CrmLoginPage() {
         <div className="w-full max-w-[420px]">
           {/* Logo on mobile/tablet (brand panel is hidden there) */}
           <div className="mb-8 flex items-center justify-center gap-3 lg:hidden">
-            <span className="flex h-10 w-10 items-center justify-center rounded-crm bg-crm-red text-white">
-              <UtensilsCrossed className="h-5 w-5" aria-hidden />
-            </span>
+            <BrandMark size={40} />
             <div className="leading-tight">
               <p className="crm-display text-xl text-crm-ink">Bhookr</p>
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-muted">Sales CRM</p>
