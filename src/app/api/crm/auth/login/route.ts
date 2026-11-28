@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { CRM_DEMO_PASSWORD, type CrmRole } from "@/lib/crm/auth";
 import logger from "@/lib/logger";
 
 import { signCrmRoleToken } from "@/lib/jwt-auth";
-
-const VALID_CRM_ROLES = new Set(["admin", "auditor", "manager", "telecaller"]);
+import { lookupCrmRole } from "@/lib/crm/role-lookup";
 
 export async function POST(req: NextRequest) {
   try {
@@ -65,59 +63,25 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Determine Role & Validate Access
-    let userRole: CrmRole = "admin";
+    let userRole: CrmRole | null = null;
 
     if (idToken && uid) {
-      // 2A. Check Supabase crm_users table first (zero Firebase quota usage)
-      try {
-        const { supabaseAdmin } = await import("@/lib/supabase/server");
-        const { data: supaUser, error: supaErr } = await supabaseAdmin
-          .from("crm_users")
-          .select("role")
-          .or(`id.eq.${uid},email.ilike.${trimmedEmail}`)
-          .limit(1)
-          .maybeSingle();
-
-        if (!supaErr && supaUser?.role && VALID_CRM_ROLES.has(supaUser.role)) {
-          userRole = supaUser.role as CrmRole;
-        }
-      } catch (sbErr) {
-        logger.warn("Supabase crm_users login check notice:", sbErr as Error);
-      }
-
-      // 2B. Fallback to Firestore users collection
-      if (!userRole && adminDb) {
-        try {
-          const userDoc = await adminDb.collection("users").doc(uid).get();
-          if (
-            userDoc.exists &&
-            userDoc.data()?.role &&
-            VALID_CRM_ROLES.has(userDoc.data()?.role)
-          ) {
-            userRole = userDoc.data()!.role as CrmRole;
-          }
-        } catch (fbErr: any) {
-          logger.warn("Firestore user lookup failed (e.g. quota exceeded):", fbErr);
-          if (trimmedEmail === "bhookr555@gmail.com") {
-            userRole = "admin";
-          }
-        }
-      }
-
+      userRole = await lookupCrmRole(uid, trimmedEmail);
       if (!userRole) {
         return NextResponse.json(
           { success: false, error: "No CRM access assigned to this account. Contact an administrator." },
           { status: 403 }
         );
       }
+    } else if (!apiKey && process.env.NODE_ENV !== "production" && password === CRM_DEMO_PASSWORD) {
+      // Local development only: Firebase not configured at all.
+      userRole = "admin";
     } else {
-      // Fallback: Validate password against demo credentials
-      if (password !== CRM_DEMO_PASSWORD) {
-        return NextResponse.json(
-          { success: false, error: "Invalid email or password. Please try again." },
-          { status: 401 }
-        );
-      }
+      // Firebase rejected or could not verify the credentials: never fall back to a shared password.
+      return NextResponse.json(
+        { success: false, error: "Invalid email or password. Please try again." },
+        { status: 401 }
+      );
     }
 
     // 3. Set Session Cookies
