@@ -373,7 +373,7 @@ import { verifyCrmRoleToken } from "@/lib/jwt-auth";
  * If Firebase Admin is not initialized (Local Dev Bypass), this returns success.
  * If initialized, it checks if the user has a valid signed CRM role token or Firebase session.
  */
-export async function authorizeCrmStaff(request: NextRequest): Promise<{ authorized: boolean; error?: string; role?: string }> {
+export async function authorizeCrmStaff(request: NextRequest): Promise<{ authorized: boolean; error?: string; role?: string; email?: string }> {
   // If Firebase Admin is not configured, we are in Local Dev Bypass mode (dev mode only)
   if (!adminAuth && process.env.NODE_ENV !== "production") {
     return { authorized: true, role: "admin" }; 
@@ -384,7 +384,7 @@ export async function authorizeCrmStaff(request: NextRequest): Promise<{ authori
   if (crmRoleCookie) {
     const verified = await verifyCrmRoleToken(crmRoleCookie);
     if (verified) {
-      return { authorized: true, role: verified.role };
+      return { authorized: true, role: verified.role, email: verified.email };
     }
   }
 
@@ -392,7 +392,7 @@ export async function authorizeCrmStaff(request: NextRequest): Promise<{ authori
     const user = await requireRole(request, ["admin", "auditor", "manager", "telecaller"]);
     const { userRepository } = await import("@/lib/repositories");
     const userDoc = await userRepository.findById(user.uid);
-    return { authorized: true, role: userDoc?.role };
+    return { authorized: true, role: userDoc?.role, email: user.email ?? undefined };
   } catch (error: any) {
     return { 
       authorized: false, 

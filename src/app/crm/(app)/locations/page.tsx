@@ -19,13 +19,10 @@ import {
 import type { OrderRow, OrdersApiResponse } from "@/lib/crm/orders";
 import { aggregateLocations, type LocationCluster } from "@/lib/crm/locations";
 
+import { Shimmer, ListRowsSkeleton } from "@/components/crm/skeletons";
 const LocationsMap = dynamic(() => import("@/components/crm/locations-map"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full w-full items-center justify-center text-sm text-crm-muted">
-      Loading map…
-    </div>
-  ),
+  loading: () => <Shimmer className="h-full w-full rounded-none" />,
 });
 
 type DateFilter = "today" | "all" | "range";
@@ -237,9 +234,7 @@ export default function CrmLocationsPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr,1fr]">
         <div className="h-[500px] overflow-hidden rounded-crm border border-crm-line bg-crm-cream lg:h-[600px]">
           {loading ? (
-            <div className="flex h-full items-center justify-center text-sm text-crm-muted">
-              Loading orders + map…
-            </div>
+            <Shimmer className="h-full w-full rounded-none" />
           ) : clusters.length === 0 ? (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-crm-muted">
               No customer locations in this window. Try switching to All time, or
@@ -264,7 +259,7 @@ export default function CrmLocationsPage() {
           </div>
           <ul className="max-h-[550px] divide-y divide-crm-line overflow-y-auto">
             {loading ? (
-              <li className="px-4 py-3 text-sm text-crm-muted">Loading…</li>
+              <ListRowsSkeleton rows={8} />
             ) : clusters.length === 0 ? (
               <li className="px-4 py-3 text-sm text-crm-muted">No data</li>
             ) : (

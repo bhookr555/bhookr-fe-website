@@ -229,7 +229,7 @@ export const TWO_MEAL_OPTIONS = [
  * Pricing matrix based on diet type and food preference (1 month / 30 days)
  * Values are for individual meals: breakfast, lunch, dinner, or all 3 meals
  */
-interface MealPricing {
+export interface MealPricing {
   breakfast: number;
   lunch: number;
   dinner: number;
@@ -320,6 +320,35 @@ const DIET_PRICING_7_DAYS: Record<string, Record<string, MealPricing>> = {
 };
 
 /**
+ * Price tables by duration → diet type → food preference.
+ * A missing entry (or threeMeal = 0) means "not available".
+ */
+export type DietPricingTable = Record<string, Record<string, MealPricing>>;
+export interface DietPricingTables {
+  monthly: DietPricingTable;
+  "7_days": DietPricingTable;
+}
+
+/** The built-in prices above. Used until live prices load, and if they can't be loaded. */
+export const DEFAULT_DIET_PRICING: DietPricingTables = {
+  monthly: DIET_PRICING_MATRIX,
+  "7_days": DIET_PRICING_7_DAYS,
+};
+
+// Tables the calculation reads from. Same shape as the built-in ones.
+let activeMonthlyPricing: DietPricingTable = DIET_PRICING_MATRIX;
+let active7DayPricing: DietPricingTable = DIET_PRICING_7_DAYS;
+
+/**
+ * Swap in prices managed from CRM → Prices. Only the numbers change;
+ * calculateSubscriptionPrice() below is untouched. Pass null to go back to defaults.
+ */
+export function applyDietPricing(tables: DietPricingTables | null): void {
+  activeMonthlyPricing = tables?.monthly ?? DIET_PRICING_MATRIX;
+  active7DayPricing = tables?.["7_days"] ?? DIET_PRICING_7_DAYS;
+}
+
+/**
  * Calculate total subscription price based on diet type, food preference, plan type, and duration
  * @param mealSelection - For Standard plan: which 2 meals (breakfast_lunch, breakfast_dinner, lunch_dinner)
  *                        For Lite plan: which single meal (breakfast, lunch, or dinner)
@@ -340,7 +369,7 @@ export function calculateSubscriptionPrice(
 
   // For 7-day trial, use special pricing with meal selection support
   if (duration === "7_days") {
-    const mealPricing = DIET_PRICING_7_DAYS[dietType]?.[foodPreference];
+    const mealPricing = active7DayPricing[dietType]?.[foodPreference];
     
     if (!mealPricing || mealPricing.threeMeal === 0) {
       return { itemAmount: 0 };
@@ -379,7 +408,7 @@ export function calculateSubscriptionPrice(
   }
 
   // Get meal pricing for 1 month (30 days) from the pricing matrix
-  const mealPricing = DIET_PRICING_MATRIX[dietType]?.[foodPreference];
+  const mealPricing = activeMonthlyPricing[dietType]?.[foodPreference];
   
   if (!mealPricing || mealPricing.threeMeal === 0) {
     // Diet type + food preference combination not available
@@ -458,7 +487,7 @@ export function isDietFoodCombinationAvailable(
   dietType: DietType,
   foodPreference: FoodPreference
 ): boolean {
-  const mealPricing = DIET_PRICING_MATRIX[dietType]?.[foodPreference];
+  const mealPricing = activeMonthlyPricing[dietType]?.[foodPreference];
   return mealPricing !== undefined && mealPricing.threeMeal > 0;
 }
 
@@ -466,7 +495,7 @@ export function isDietFoodCombinationAvailable(
  * Get available food preferences for a given diet type
  */
 export function getAvailableFoodPreferences(dietType: DietType): FoodPreference[] {
-  const preferences = DIET_PRICING_MATRIX[dietType];
+  const preferences = activeMonthlyPricing[dietType];
   if (!preferences) return [];
   
   return Object.keys(preferences).filter(

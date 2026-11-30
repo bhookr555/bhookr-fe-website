@@ -31,6 +31,7 @@ import {
   type UtmInput,
 } from "@/lib/crm/utm";
 
+import { TableRowsSkeleton } from "@/components/crm/skeletons";
 interface ListResponse {
   success: boolean;
   rows?: UtmCampaign[];
@@ -213,15 +214,7 @@ export default function UtmSourcesPage() {
           </thead>
           <tbody className="divide-y divide-crm-line">
             {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i}>
-                  {Array.from({ length: 8 }).map((__, j) => (
-                    <td key={j} className="px-4 py-4">
-                      <div className="h-3 animate-pulse rounded bg-crm-cream-deep" style={{ width: j === 4 ? 220 : 70 }} />
-                    </td>
-                  ))}
-                </tr>
-              ))
+              <TableRowsSkeleton rows={6} columns={8} widths={[24, 150, 80, 110, 240, 40, 120, 120]} />
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-4 py-16">

@@ -25,6 +25,7 @@ import { AlertCircle } from "lucide-react";
 import { PaymentLoader } from "@/components/shared/payment-loader";
 import { motion, AnimatePresence } from "framer-motion";
 import { calculateSubscriptionPrice } from "@/constants/subscription";
+import { useLiveDietPricing } from "@/hooks/use-live-diet-pricing";
 import { getSubscriptionDeliveryFee } from "@/config/pricing";
 import { printInvoice } from "@/lib/invoice";
 import { convertToLeadData } from "@/lib/validators/subscription";
@@ -57,6 +58,8 @@ const STEP_TITLES = [
 ];
 
 export default function SubscriptionPage() {
+  // Diet prices managed in CRM → Prices (falls back to built-in prices).
+  useLiveDietPricing();
   const { user } = useAuth();
   const router = useRouter();
   const { 
