@@ -13,7 +13,9 @@ import Razorpay from 'razorpay';
 import { requireAuth } from '@/lib/api-auth';
 import { rateLimit, getIdentifier, RATE_LIMITS } from '@/lib/rate-limit';
 import { verifyCsrfToken } from '@/lib/csrf';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
+
+const appOrders = collection('app_orders');
 import logger from '@/lib/logger';
 import { z } from 'zod';
 
@@ -89,11 +91,10 @@ export async function POST(request: NextRequest) {
     const validatedData = refundSchema.parse(body);
 
     // Check if order exists and belongs to user (or user is admin)
-    if (adminDb) {
-      const orderRef = adminDb.collection('orders').doc(validatedData.orderId);
-      const orderSnap = await orderRef.get();
+    {
+      const orderSnap = await appOrders.get(validatedData.orderId);
 
-      if (!orderSnap.exists) {
+      if (!orderSnap) {
         logger.warn('Order not found for refund', {
           orderId: validatedData.orderId,
           userId: user.uid,
@@ -104,7 +105,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const orderData = orderSnap.data();
+      const orderData = orderSnap.data;
       
       // Verify order belongs to user (you might want to add admin check here)
       if (orderData?.userId !== user.uid) {
@@ -178,10 +179,9 @@ export async function POST(request: NextRequest) {
     });
 
     // Update order with refund information
-    if (adminDb) {
+    {
       try {
-        const orderRef = adminDb.collection('orders').doc(validatedData.orderId);
-        await orderRef.update({
+        await appOrders.update(validatedData.orderId, {
           refundStatus: 'processing',
           refundId: refund.id,
           refundAmount: refund.amount ? refund.amount / 100 : undefined,

@@ -1,10 +1,11 @@
 /**
- * Firestore Repository for Payment Orders
- * 
- * This module handles all Firestore operations for payment orders.
+ * Repository for Payment Orders
+ *
+ * Payment orders and transactions (Supabase tables app_orders / app_payments,
+ * formerly Firestore "orders" / "payments"). Server-only.
  */
 
-import { adminDb } from '@/lib/firebase/admin';
+import { collection, toDate } from '@/lib/db/docstore';
 import logger from '@/lib/logger';
 import type {
   PaymentOrder,
@@ -12,29 +13,31 @@ import type {
   OrderStatus,
 } from '@/types/payment';
 
-const COLLECTIONS = {
-  USERS: 'users',
-  ORDERS: 'orders',
-  PAYMENTS: 'payments',
-} as const;
+const orders = collection('app_orders');
+const payments = collection('app_payments');
+
+function toPaymentOrder(data: Record<string, any>): PaymentOrder {
+  return {
+    ...data,
+    createdAt: toDate(data.createdAt) || new Date(),
+    updatedAt: toDate(data.updatedAt) || new Date(),
+    paidAt: toDate(data.paidAt) || undefined,
+    expiresAt: toDate(data.expiresAt) || undefined,
+    razorpayData: data.razorpayData || undefined,
+  } as PaymentOrder;
+}
 
 /**
- * Create a new order in Firestore
+ * Create a new order
  */
 export async function createOrder(order: PaymentOrder): Promise<void> {
-  if (!adminDb) {
-    logger.error('[Firestore] Firestore is not initialized. Check Firebase Admin environment variables.', new Error('Firestore not initialized'));
-    throw new Error('Firestore is not initialized. Please check Firebase Admin configuration.');
-  }
-  
   try {
-    logger.info('[Firestore] Creating order', {
+    logger.info('[Orders] Creating order', {
       orderId: order.orderId,
       userId: order.userId,
       amount: order.amount,
     });
     
-    // Convert Date objects to Firestore Timestamp
     const orderData = {
       ...order,
       createdAt: order.createdAt,
@@ -44,18 +47,15 @@ export async function createOrder(order: PaymentOrder): Promise<void> {
       razorpayData: order.razorpayData || null,
     };
     
-    await adminDb
-      .collection(COLLECTIONS.ORDERS)
-      .doc(order.orderId)
-      .set(orderData);
+    await orders.set(order.orderId, orderData);
     
-    logger.info('[Firestore] Order created successfully', {
+    logger.info('[Orders] Order created successfully', {
       orderId: order.orderId,
     });
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to create order',
+      '[Orders] Failed to create order',
       error instanceof Error ? error : new Error(String(error)),
       { orderId: order.orderId }
     );
@@ -67,37 +67,19 @@ export async function createOrder(order: PaymentOrder): Promise<void> {
  * Get an order by ID
  */
 export async function getOrder(orderId: string): Promise<PaymentOrder | null> {
-  if (!adminDb) {
-    logger.error('[Firestore] Firestore is not initialized. Check Firebase Admin environment variables.', new Error('Firestore not initialized'));
-    throw new Error('Firestore is not initialized. Please check Firebase Admin configuration.');
-  }
-  
   try {
-    const doc = await adminDb
-      .collection(COLLECTIONS.ORDERS)
-      .doc(orderId)
-      .get();
+    const doc = await orders.get(orderId);
     
-    if (!doc.exists) {
-      logger.warn('[Firestore] Order not found', { orderId });
+    if (!doc) {
+      logger.warn('[Orders] Order not found', { orderId });
       return null;
     }
     
-    const data = doc.data();
-    
-    // Convert Firestore Timestamp to Date
-    return {
-      ...data,
-      createdAt: data?.createdAt?.toDate() || new Date(),
-      updatedAt: data?.updatedAt?.toDate() || new Date(),
-      paidAt: data?.paidAt?.toDate() || undefined,
-      expiresAt: data?.expiresAt?.toDate() || undefined,
-      razorpayData: data?.razorpayData || undefined,
-    } as PaymentOrder;
+    return toPaymentOrder(doc.data);
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to get order',
+      '[Orders] Failed to get order',
       error instanceof Error ? error : new Error(String(error)),
       { orderId }
     );
@@ -120,13 +102,8 @@ export async function updateOrderStatus(
     };
   }
 ): Promise<void> {
-  if (!adminDb) {
-    logger.error('[Firestore] Firestore is not initialized. Check Firebase Admin environment variables.', new Error('Firestore not initialized'));
-    throw new Error('Firestore is not initialized. Please check Firebase Admin configuration.');
-  }
-  
   try {
-    logger.info('[Firestore] Updating order status', {
+    logger.info('[Orders] Updating order status', {
       orderId,
       status,
       razorpayPaymentId: additionalData?.razorpayData?.paymentId,
@@ -145,16 +122,13 @@ export async function updateOrderStatus(
       updateData.paidAt = additionalData.paidAt;
     }
     
-    await adminDb
-      .collection(COLLECTIONS.ORDERS)
-      .doc(orderId)
-      .update(updateData);
+    await orders.update(orderId, updateData);
     
-    logger.info('[Firestore] Order status updated', { orderId, status });
+    logger.info('[Orders] Order status updated', { orderId, status });
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to update order status',
+      '[Orders] Failed to update order status',
       error instanceof Error ? error : new Error(String(error)),
       { orderId, status }
     );
@@ -169,38 +143,18 @@ export async function getOrdersByUserId(
   userId: string,
   limit: number = 10
 ): Promise<PaymentOrder[]> {
-  if (!adminDb) {
-    logger.error('[Firestore] Firestore is not initialized. Check Firebase Admin environment variables.', new Error('Firestore not initialized'));
-    throw new Error('Firestore is not initialized. Please check Firebase Admin configuration.');
-  }
-  
   try {
-    const snapshot = await adminDb
-      .collection(COLLECTIONS.ORDERS)
+    const docs = await orders
       .where('userId', '==', userId)
       .orderBy('createdAt', 'desc')
       .limit(limit)
       .get();
     
-    const orders: PaymentOrder[] = [];
-    
-    snapshot.forEach((doc) => {
-      const data = doc.data();
-      orders.push({
-        ...data,
-        createdAt: data.createdAt?.toDate() || new Date(),
-        updatedAt: data.updatedAt?.toDate() || new Date(),
-        paidAt: data.paidAt?.toDate() || undefined,
-        expiresAt: data.expiresAt?.toDate() || undefined,
-        razorpayData: data.razorpayData || undefined,
-      } as PaymentOrder);
-    });
-    
-    return orders;
+    return docs.map((doc) => toPaymentOrder(doc.data));
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to get orders by user',
+      '[Orders] Failed to get orders by user',
       error instanceof Error ? error : new Error(String(error)),
       { userId }
     );
@@ -214,13 +168,8 @@ export async function getOrdersByUserId(
 export async function createPaymentTransaction(
   transaction: PaymentTransaction
 ): Promise<void> {
-  if (!adminDb) {
-    logger.error('[Firestore] Firestore is not initialized. Check Firebase Admin environment variables.', new Error('Firestore not initialized'));
-    throw new Error('Firestore is not initialized. Please check Firebase Admin configuration.');
-  }
-  
   try {
-    logger.info('[Firestore] Creating payment transaction', {
+    logger.info('[Orders] Creating payment transaction', {
       paymentId: transaction.paymentId,
       orderId: transaction.orderId,
       amount: transaction.amount,
@@ -233,18 +182,15 @@ export async function createPaymentTransaction(
       verifiedAt: transaction.verifiedAt || null,
     };
     
-    await adminDb
-      .collection(COLLECTIONS.PAYMENTS)
-      .doc(transaction.paymentId)
-      .set(transactionData);
+    await payments.set(transaction.paymentId, transactionData);
     
-    logger.info('[Firestore] Payment transaction created', {
+    logger.info('[Orders] Payment transaction created', {
       paymentId: transaction.paymentId,
     });
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to create payment transaction',
+      '[Orders] Failed to create payment transaction',
       error instanceof Error ? error : new Error(String(error)),
       { paymentId: transaction.paymentId }
     );
@@ -258,38 +204,23 @@ export async function createPaymentTransaction(
 export async function getPaymentByOrderId(
   orderId: string
 ): Promise<PaymentTransaction | null> {
-  if (!adminDb) {
-    throw new Error('Firestore is not initialized');
-  }
-  
   try {
-    const snapshot = await adminDb
-      .collection(COLLECTIONS.PAYMENTS)
-      .where('orderId', '==', orderId)
-      .limit(1)
-      .get();
-    
-    if (snapshot.empty) {
-      return null;
-    }
-    
-    const doc = snapshot.docs[0];
+    const doc = await payments.where('orderId', '==', orderId).first();
     if (!doc) {
       return null;
     }
     
-    const data = doc.data();
-    
+    const data = doc.data;
     return {
       ...data,
-      createdAt: data.createdAt?.toDate() || new Date(),
-      updatedAt: data.updatedAt?.toDate() || new Date(),
-      verifiedAt: data.verifiedAt?.toDate() || undefined,
+      createdAt: toDate(data.createdAt) || new Date(),
+      updatedAt: toDate(data.updatedAt) || new Date(),
+      verifiedAt: toDate(data.verifiedAt) || undefined,
     } as PaymentTransaction;
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to get payment by order ID',
+      '[Orders] Failed to get payment by order ID',
       error instanceof Error ? error : new Error(String(error)),
       { orderId }
     );
@@ -309,7 +240,7 @@ export async function isOrderValid(orderId: string): Promise<boolean> {
   
   // Check if order is expired
   if (order.expiresAt && order.expiresAt < new Date()) {
-    logger.info('[Firestore] Order has expired', {
+    logger.info('[Orders] Order has expired', {
       orderId,
       expiresAt: order.expiresAt,
     });
@@ -328,39 +259,24 @@ export async function isOrderValid(orderId: string): Promise<boolean> {
  * This can be called periodically to clean up expired orders
  */
 export async function markExpiredOrders(): Promise<number> {
-  if (!adminDb) {
-    throw new Error('Firestore is not initialized');
-  }
-  
   try {
     const now = new Date();
     
-    const snapshot = await adminDb
-      .collection(COLLECTIONS.ORDERS)
+    const docs = await orders
       .where('status', '==', 'PENDING')
       .where('expiresAt', '<', now)
       .limit(100)
       .get();
     
-    const batch = adminDb.batch();
-    let count = 0;
+    await Promise.all(docs.map((doc) => orders.update(doc.id, { status: 'EXPIRED', updatedAt: now })));
+    const count = docs.length;
     
-    snapshot.forEach((doc) => {
-      batch.update(doc.ref, {
-        status: 'EXPIRED',
-        updatedAt: now,
-      });
-      count++;
-    });
-    
-    await batch.commit();
-    
-    logger.info('[Firestore] Marked expired orders', { count });
+    logger.info('[Orders] Marked expired orders', { count });
     return count;
     
   } catch (error) {
     logger.error(
-      '[Firestore] Failed to mark expired orders',
+      '[Orders] Failed to mark expired orders',
       error instanceof Error ? error : new Error(String(error))
     );
     throw error;

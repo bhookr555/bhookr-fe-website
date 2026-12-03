@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUserSubscriptions } from "@/lib/firebase/firestore";
+import { getUserSubscriptions } from "@/lib/db/app-data";
 import logger from "@/lib/logger";
 
 export async function POST(request: Request) {

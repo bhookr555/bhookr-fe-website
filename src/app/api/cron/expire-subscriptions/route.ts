@@ -10,7 +10,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
+
+const appSubscriptions = collection('app_subscriptions');
 import logger from '@/lib/logger';
 // DISABLED: Email notifications disabled
 // import { sendEmail, generateSubscriptionExpiredEmail } from '@/lib/email';
@@ -27,24 +29,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     
-    if (!adminDb) {
-      logger.error('[Cron] Firebase Admin not initialized');
-      return NextResponse.json({ error: 'Service unavailable' }, { status: 503 });
-    }
-    
     const now = new Date();
     logger.info('[Cron] Starting subscription expiry check', {
       timestamp: now.toISOString(),
     });
     
     // Find all active subscriptions that have expired
-    const expiredSnapshot = await adminDb
-      .collection('subscriptions')
+    const expiredDocs = await appSubscriptions
       .where('status', '==', 'active')
       .where('endDate', '<', now)
       .get();
     
-    if (expiredSnapshot.empty) {
+    if (expiredDocs.length === 0) {
       logger.info('[Cron] No expired subscriptions found');
       return NextResponse.json({
         success: true,
@@ -60,8 +56,8 @@ export async function GET(request: NextRequest) {
     }> = [];
     
     // Process each expired subscription
-    for (const doc of expiredSnapshot.docs) {
-      const subscription = doc.data();
+    for (const doc of expiredDocs) {
+      const subscription = doc.data;
       const subscriptionId = doc.id;
       
       try {
@@ -78,7 +74,7 @@ export async function GET(request: NextRequest) {
           const newPlan = subscription.pendingPlanChange.newPlan;
           
           // Apply the downgrade
-          await doc.ref.update({
+          await appSubscriptions.update(subscriptionId, {
             status: 'active', // Keep active with new plan
             planType: newPlan.planType,
             planName: `${newPlan.planType} Plan`,
@@ -102,7 +98,7 @@ export async function GET(request: NextRequest) {
         }
         
         // Mark as expired
-        await doc.ref.update({
+        await appSubscriptions.update(subscriptionId, {
           status: 'expired',
           expiredAt: now,
           updatedAt: now,

@@ -7,7 +7,7 @@
  */
 
 import logger from '@/lib/logger';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
 import { initiateRefund } from '@/lib/payment/razorpay';
 
 export interface Transaction {
@@ -26,7 +26,7 @@ export interface CompensationAction {
   description: string;
 }
 
-const TRANSACTIONS_COLLECTION = 'saga_transactions';
+const sagaTransactions = collection('saga_transactions');
 
 /**
  * Store transaction step
@@ -36,16 +36,8 @@ export async function recordTransaction(
   type: Transaction['type'],
   data: any
 ): Promise<void> {
-  if (!adminDb) {
-    logger.warn('[Saga] Firestore not initialized, skipping transaction record');
-    return;
-  }
-  
   try {
-    await adminDb
-      .collection(TRANSACTIONS_COLLECTION)
-      .doc(`${transactionId}-${type}`)
-      .set({
+    await sagaTransactions.set(`${transactionId}-${type}`, {
         id: transactionId,
         type,
         status: 'pending',
@@ -74,13 +66,8 @@ export async function markTransactionCompleted(
   transactionId: string,
   type: Transaction['type']
 ): Promise<void> {
-  if (!adminDb) return;
-  
   try {
-    await adminDb
-      .collection(TRANSACTIONS_COLLECTION)
-      .doc(`${transactionId}-${type}`)
-      .update({
+    await sagaTransactions.update(`${transactionId}-${type}`, {
         status: 'completed',
         updatedAt: new Date(),
       });
@@ -142,12 +129,9 @@ export async function executeCompensation(
   }
   
   // Record compensation execution
-  if (adminDb) {
+  {
     try {
-      await adminDb
-        .collection(TRANSACTIONS_COLLECTION)
-        .doc(transactionId)
-        .set({
+      await sagaTransactions.set(transactionId, {
           transactionId,
           compensationResults: results,
           compensationExecutedAt: new Date(),
@@ -183,7 +167,7 @@ export async function createSubscriptionWithRollback(
     logger.info('[Saga] Step 1: Creating subscription in Firestore', { transactionId });
     await recordTransaction(transactionId, 'subscription', subscriptionData);
     
-    const { createSubscription } = await import('@/lib/firebase/firestore');
+    const { createSubscription } = await import('@/lib/db/app-data');
     subscription = await createSubscription(subscriptionData);
     
     await markTransactionCompleted(transactionId, 'subscription');
@@ -193,11 +177,8 @@ export async function createSubscriptionWithRollback(
       type: 'delete_subscription',
       description: 'Delete subscription from Firestore',
       action: async () => {
-        if (!adminDb || !subscription?.id) return;
-        await adminDb
-          .collection('subscriptions')
-          .doc(subscription.id)
-          .update({
+        if (!subscription?.id) return;
+        await collection('app_subscriptions').update(subscription.id, {
             status: 'cancelled',
             cancelledAt: new Date(),
             cancellationReason: 'Transaction rollback - payment or data sync failed',
@@ -256,11 +237,9 @@ export async function createSubscriptionWithRollback(
         });
         
         // Store error for manual retry
-        if (adminDb) {
+        {
           try {
-            await adminDb
-              .collection('failed_google_sheets_syncs')
-              .add({
+            await collection('failed_google_sheets_syncs').add({
                 orderId,
                 subscriptionId: subscription.id,
                 error: sheetsError instanceof Error ? sheetsError.message : 'Unknown error',

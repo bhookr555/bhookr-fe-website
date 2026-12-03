@@ -38,7 +38,7 @@ import { EarlierFormsPanel } from "@/components/crm/earlier-forms-panel";
 import { useDashboardData, usePipelineData, useRefreshDashboard } from "@/hooks/crm/use-dashboard-data";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
-import { PipelineTableSkeleton } from "@/components/crm/skeletons";
+import { PipelineTableSkeleton, InlineTextSkeleton } from "@/components/crm/skeletons";
 
 
 const STATUS_FILTER_OPTIONS: { value: PipelineStatus | "all"; label: string }[] = [
@@ -381,7 +381,7 @@ export default function CrmLeadsPage() {
             Leads
           </p>
           <h1 className="mt-0.5 text-2xl font-bold text-crm-ink">
-            {loading ? "Loading…" : `${filtered.length} of ${rows.length} leads`}
+            {loading ? <InlineTextSkeleton width={200} /> : `${filtered.length} of ${rows.length} leads`}
           </h1>
           {!loading && (
             <p className="mt-0.5 text-xs text-crm-muted">

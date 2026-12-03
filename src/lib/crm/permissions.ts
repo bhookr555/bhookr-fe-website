@@ -22,7 +22,8 @@ export type CrmModule =
   | "analytics"
   | "settings"
   | "report"
-  | "utm";
+  | "utm"
+  | "pricing";
 
 export interface ModuleMeta {
   id: CrmModule;
@@ -43,6 +44,7 @@ export const CRM_MODULES: ModuleMeta[] = [
   { id: "settings", label: "Settings" },
   { id: "report", label: "Project Report" },
   { id: "utm", label: "UTM Sources" },
+  { id: "pricing", label: "Prices" },
 ];
 
 export type PermissionMatrix = Record<CrmRole, Record<CrmModule, PermissionLevel>>;
@@ -67,6 +69,7 @@ export const DEFAULT_PERMISSIONS: PermissionMatrix = {
     settings: "write",
     report: "write",
     utm: "write",
+    pricing: "write",
   },
   auditor: {
     dashboard: "read",
@@ -83,6 +86,7 @@ export const DEFAULT_PERMISSIONS: PermissionMatrix = {
     settings: "read",
     report: "read",
     utm: "read",
+    pricing: "read",
   },
   manager: {
     dashboard: "read",
@@ -99,6 +103,7 @@ export const DEFAULT_PERMISSIONS: PermissionMatrix = {
     settings: "none",
     report: "read",
     utm: "write",
+    pricing: "read",
   },
   telecaller: {
     dashboard: "read",
@@ -115,6 +120,7 @@ export const DEFAULT_PERMISSIONS: PermissionMatrix = {
     settings: "none",
     report: "read",
     utm: "none",
+    pricing: "none",
   },
 };
 

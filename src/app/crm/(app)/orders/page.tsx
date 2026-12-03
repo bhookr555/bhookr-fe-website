@@ -11,7 +11,7 @@ import { formatTimestamp, humanize, tsValue } from "@/lib/crm/leads";
 import { useOrders, useRefreshDashboard } from "@/hooks/crm/use-dashboard-data";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
-import { PipelineTableSkeleton } from "@/components/crm/skeletons";
+import { PipelineTableSkeleton, InlineTextSkeleton } from "@/components/crm/skeletons";
 
 
 const PAYMENT_OPTIONS = [
@@ -171,7 +171,7 @@ export default function CrmOrdersPage() {
             Orders
           </p>
           <h1 className="mt-0.5 text-2xl font-bold text-crm-ink">
-            {loading ? "Loading…" : `${filtered.length} of ${rows.length} orders · ${formatINR(totalRevenue)}`}
+            {loading ? <InlineTextSkeleton width={260} /> : `${filtered.length} of ${rows.length} orders · ${formatINR(totalRevenue)}`}
           </h1>
           {!loading && (
             <p className="mt-0.5 text-xs text-crm-muted">

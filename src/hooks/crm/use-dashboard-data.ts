@@ -7,7 +7,7 @@
  * - Navigating between pages shows data instantly from React Query's in-memory cache
  *
  * DATA FLOW:
- * 1. First mount: fires GET /api/crm/dashboard → Firestore cache hit → <300ms
+ * 1. First mount: fires GET /api/crm/dashboard → cache hit → <300ms
  * 2. Subsequent mounts within staleTime (2min): zero network request
  * 3. After staleTime: background refetch while old data stays visible (no spinner)
  * 4. On status change: invalidateQueries triggers a background refresh
@@ -196,66 +196,13 @@ export function useDashboardData() {
 
 /**
  * Pipeline is user-editable state (statuses, notes, history).
- * We subscribe to realtime updates and refetch every 4 seconds in the background
- * so changes by one telecaller/admin appear for everyone within seconds without manual refresh.
+ * Refetched every 4 seconds while the tab is visible, so changes by one
+ * telecaller/admin appear for everyone within seconds without manual refresh.
+ * (The data is served by /api/crm/pipeline from Supabase. There is no browser
+ * realtime listener: crm_pipeline holds notes and payment details, so it is only
+ * readable server-side.)
  */
 export function usePipelineData() {
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    let unsubscribeFirestore: (() => void) | undefined;
-    let cancelled = false;
-
-    // Dynamically import Firestore client listener if configured
-    import("@/lib/firebase/config").then(({ db, isFirebaseConfigured }) => {
-      if (cancelled || !isFirebaseConfigured || !db) return;
-      try {
-        import("firebase/firestore").then(({ collection, onSnapshot }) => {
-          if (cancelled) return;
-          const colRef = collection(db, "crm_pipeline");
-          unsubscribeFirestore = onSnapshot(
-            colRef,
-            (snapshot) => {
-              const pipeline: PipelineMap = {};
-              snapshot.docs.forEach((doc) => {
-                const data = doc.data();
-                pipeline[doc.id] = {
-                  email: doc.id,
-                  leadId: data.leadId,
-                  status: data.status,
-                  updatedAt: data.updatedAt,
-                  updatedBy: data.updatedBy,
-                  notes: data.notes,
-                  noteHistory: data.noteHistory ?? [],
-                  statusHistory: data.statusHistory ?? [],
-                  planType: data.planType,
-                  amount: data.amount,
-                  paymentMethod: data.paymentMethod,
-                };
-              });
-              queryClient.setQueryData(CRM_QUERY_KEYS.pipeline, {
-                success: true,
-                data: pipeline,
-              });
-            },
-            (error) => {
-              console.warn("[usePipelineData] Firestore onSnapshot warning:", error.message);
-            }
-          );
-        });
-      } catch (err) {
-        console.warn("[usePipelineData] Realtime listener setup error:", err);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      if (unsubscribeFirestore) unsubscribeFirestore();
-    };
-  }, [queryClient]);
-
   return useQuery<PipelineResponse, Error>({
     queryKey: CRM_QUERY_KEYS.pipeline,
     queryFn: fetchPipeline,
@@ -348,7 +295,7 @@ export function useRefreshDashboard() {
       }
       // Remove stale TanStack Query cache so it re-fetches from server
       queryClient.removeQueries({ queryKey: CRM_QUERY_KEYS.dashboard });
-      // Now force-refresh from server (bypasses Firestore cache too via ?refresh=true)
+      // Now force-refresh from server (bypasses the server cache too via ?refresh=true)
       return fetchDashboard(true);
     },
     onSuccess: (data) => {

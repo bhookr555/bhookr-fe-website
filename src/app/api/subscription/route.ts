@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
 
     // Check for existing active subscriptions with similar plan
     if (authenticatedUser?.uid) {
-      const { getUserSubscriptions } = await import('@/lib/firebase/firestore');
+      const { getUserSubscriptions } = await import('@/lib/db/app-data');
       const existingSubscriptions = await getUserSubscriptions(authenticatedUser.uid);
       
       // Check if subscription with this orderId already exists

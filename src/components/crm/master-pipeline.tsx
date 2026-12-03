@@ -80,7 +80,7 @@ import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
 import { NoteModal } from "@/components/crm/note-modal";
 import { EarlierFormsPanel } from "@/components/crm/earlier-forms-panel";
 import { type AnnotatedLead } from "@/lib/crm/report-generator";
-import { PipelineTableSkeleton } from "@/components/crm/skeletons";
+import { InlineTextSkeleton, PipelineTableSkeleton } from "@/components/crm/skeletons";
 import {
   useDashboardData,
   usePipelineData,
@@ -788,7 +788,7 @@ export function MasterPipeline() {
           </p>
           <h2 className="mt-1.5 text-2xl text-crm-ink sm:text-[1.75rem]">
             {dashLoading ? (
-              "Loading leads…"
+              <InlineTextSkeleton width={220} />
             ) : filter === "all" ? (
               <>
                 <span className="tabular-nums">{visible.length}</span>
@@ -1089,7 +1089,7 @@ export function MasterPipeline() {
       <div className="crm-scroll overflow-x-auto border-t border-crm-line">
         {dashLoading ? (
           <div className="p-4">
-            <PipelineTableSkeleton rows={8} />
+            <PipelineTableSkeleton rows={10} widths={[24, 150, 120, 110, 90, 120, 110, 90]} />
           </div>
         ) : (
           <table className="min-w-full border-collapse text-sm">

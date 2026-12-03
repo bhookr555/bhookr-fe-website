@@ -11,7 +11,7 @@ import { formatTimestamp, humanize, tsValue } from "@/lib/crm/leads";
 import { useSubscriptions, useRefreshDashboard } from "@/hooks/crm/use-dashboard-data";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
-import { PipelineTableSkeleton } from "@/components/crm/skeletons";
+import { PipelineTableSkeleton, InlineTextSkeleton } from "@/components/crm/skeletons";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All subscriptions" },
@@ -156,7 +156,7 @@ export default function CrmSubscriptionsPage() {
             Subscriptions
           </p>
           <h1 className="mt-0.5 text-2xl font-bold text-crm-ink">
-            {loading ? "Loading…" : `${filtered.length} of ${rows.length} · ${formatINR(totalRevenue)}`}
+            {loading ? <InlineTextSkeleton width={240} /> : `${filtered.length} of ${rows.length} · ${formatINR(totalRevenue)}`}
           </h1>
           {lastUpdated && !loading && (
             <p className="mt-0.5 text-xs text-crm-muted">

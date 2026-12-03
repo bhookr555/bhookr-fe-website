@@ -2,11 +2,11 @@
  * Enhanced Error Handling System
  * 
  * Comprehensive error tracking, categorization, and alerting without Sentry.
- * Stores critical errors in Firestore for admin review.
+ * Stores critical errors in Supabase (table app_errors) for admin review.
  */
 
 import logger from '@/lib/logger';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection, toDate } from '@/lib/db/docstore';
 
 export type ErrorSeverity = 'low' | 'medium' | 'high' | 'critical';
 export type ErrorCategory = 
@@ -35,7 +35,7 @@ export interface AppError {
   notes?: string;
 }
 
-const ERRORS_COLLECTION = 'app_errors';
+const errorsStore = collection('app_errors');
 const CRITICAL_ERROR_THRESHOLD = 10; // Alert after 10 errors/hour
 
 /**
@@ -53,8 +53,8 @@ export async function trackError(
     // Log to console/file
     logger.error(`[${category.toUpperCase()}] ${error.message}`, error, context);
     
-    // Store critical and high severity errors in Firestore
-    if ((severity === 'critical' || severity === 'high') && adminDb) {
+    // Store critical and high severity errors
+    if (severity === 'critical' || severity === 'high') {
       const appError: AppError = {
         id: errorId,
         severity,
@@ -68,12 +68,9 @@ export async function trackError(
         resolved: false,
       };
       
-      await adminDb
-        .collection(ERRORS_COLLECTION)
-        .doc(errorId)
-        .set(appError);
+      await errorsStore.set(errorId, appError);
       
-      logger.info('[Error Tracker] Error stored in Firestore', {
+      logger.info('[Error Tracker] Error stored', {
         errorId,
         severity,
         category,
@@ -98,24 +95,21 @@ async function checkErrorThreshold(
   category: ErrorCategory,
   severity: ErrorSeverity
 ): Promise<void> {
-  if (!adminDb) return;
-  
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     
-    const snapshot = await adminDb
-      .collection(ERRORS_COLLECTION)
+    const recent = await errorsStore
       .where('category', '==', category)
       .where('severity', '==', severity)
       .where('timestamp', '>=', oneHourAgo)
       .where('resolved', '==', false)
       .get();
     
-    if (snapshot.size >= CRITICAL_ERROR_THRESHOLD) {
+    if (recent.length >= CRITICAL_ERROR_THRESHOLD) {
       logger.security('[Error Tracker] ALERT: Error threshold exceeded', {
         category,
         severity,
-        count: snapshot.size,
+        count: recent.length,
         threshold: CRITICAL_ERROR_THRESHOLD,
       });
       
@@ -125,12 +119,12 @@ async function checkErrorThreshold(
         type: 'ORDER_ISSUE',
         severity: 'CRITICAL',
         title: `High Error Rate: ${category}`,
-        message: `${snapshot.size} ${severity} errors in ${category} category within the last hour`,
+        message: `${recent.length} ${severity} errors in ${category} category within the last hour`,
         timestamp: new Date(),
         metadata: {
           category,
           severity,
-          count: snapshot.size,
+          count: recent.length,
         },
       });
     }
@@ -145,21 +139,18 @@ async function checkErrorThreshold(
 export async function getUnresolvedErrors(
   limit: number = 50
 ): Promise<AppError[]> {
-  if (!adminDb) return [];
-  
   try {
-    const snapshot = await adminDb
-      .collection(ERRORS_COLLECTION)
+    const docs = await errorsStore
       .where('resolved', '==', false)
       .orderBy('timestamp', 'desc')
       .limit(limit)
       .get();
     
-    return snapshot.docs.map(doc => {
-      const data = doc.data();
+    return docs.map(doc => {
+      const data = doc.data;
       return {
         ...data,
-        timestamp: data.timestamp?.toDate() || new Date(),
+        timestamp: toDate(data.timestamp) || new Date(),
       } as AppError;
     });
   } catch (error) {
@@ -176,13 +167,8 @@ export async function resolveError(
   resolvedBy: string,
   notes?: string
 ): Promise<void> {
-  if (!adminDb) return;
-  
   try {
-    await adminDb
-      .collection(ERRORS_COLLECTION)
-      .doc(errorId)
-      .update({
+    await errorsStore.update(errorId, {
         resolved: true,
         resolvedAt: new Date(),
         resolvedBy,

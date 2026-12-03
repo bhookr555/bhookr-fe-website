@@ -52,6 +52,7 @@ import { toast } from "sonner";
 import { STATUS_ICON, STATUS_TONE } from "@/components/crm/status-visuals";
 
 
+import { LeadDetailSkeleton } from "@/components/crm/skeletons";
 function Field({
   icon: Icon,
   label,
@@ -223,9 +224,7 @@ export default function LeadDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[300px] items-center justify-center">
-        <p className="text-sm text-crm-muted">Loading lead…</p>
-      </div>
+      <LeadDetailSkeleton />
     );
   }
 

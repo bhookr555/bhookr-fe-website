@@ -4,7 +4,9 @@
  * For production, consider using Redis-based rate limiting (Upstash, Vercel KV, etc.)
  */
 
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
+
+const rateLimitStore = collection('rate_limits');
 
 interface RateLimitRecord {
   count: number;
@@ -51,9 +53,9 @@ class RateLimiter {
       };
       this.records.set(identifier, newRecord);
 
-      if (adminDb) {
+      {
         const docId = Buffer.from(identifier).toString('base64url');
-        adminDb.collection('rate_limits').doc(docId).set(newRecord).catch(() => {});
+        rateLimitStore.set(docId, newRecord).catch(() => {});
       }
 
       return {
@@ -78,9 +80,9 @@ class RateLimiter {
     record.count++;
     this.records.set(identifier, record);
 
-    if (adminDb) {
+    {
       const docId = Buffer.from(identifier).toString('base64url');
-      adminDb.collection('rate_limits').doc(docId).set(record).catch(() => {});
+      rateLimitStore.set(docId, record).catch(() => {});
     }
 
     return {
@@ -96,9 +98,9 @@ class RateLimiter {
    */
   reset(identifier: string): void {
     this.records.delete(identifier);
-    if (adminDb) {
+    {
       const docId = Buffer.from(identifier).toString('base64url');
-      adminDb.collection('rate_limits').doc(docId).delete().catch(() => {});
+      rateLimitStore.delete(docId).catch(() => {});
     }
   }
 

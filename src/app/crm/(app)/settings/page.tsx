@@ -29,6 +29,7 @@ import {
   savePermissions,
 } from "@/lib/crm/permissions";
 
+import { SettingsSkeleton, ListRowsSkeleton } from "@/components/crm/skeletons";
 const LEVEL_STYLES: Record<PermissionLevel, string> = {
   none: "bg-crm-cream-deep text-crm-ink-soft",
   read: "bg-amber-100 text-amber-800",
@@ -318,10 +319,7 @@ export default function CrmSettingsPage() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-[300px] items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-crm-muted" />
-        <span className="ml-2 text-sm text-crm-muted">Loading…</span>
-      </div>
+      <SettingsSkeleton />
     );
   }
 
@@ -522,9 +520,9 @@ export default function CrmSettingsPage() {
           {/* User List */}
           <div className="overflow-hidden rounded-crm border border-crm-line bg-crm-surface shadow-sm">
             {loadingStaff && staffList.length === 0 ? (
-              <div className="flex h-32 items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-crm-muted" />
-              </div>
+              <ul className="divide-y divide-crm-line">
+                <ListRowsSkeleton rows={4} />
+              </ul>
             ) : staffList.length === 0 ? (
               <div className="flex h-32 flex-col items-center justify-center text-center p-4">
                 <p className="text-sm font-semibold text-crm-muted">No staff members found.</p>

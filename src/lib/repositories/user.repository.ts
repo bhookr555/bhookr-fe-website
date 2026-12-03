@@ -1,32 +1,23 @@
 /**
  * User Repository
- * Handles all user-related database operations
+ * User profile documents (Supabase table app_users, formerly Firestore "users").
+ * Server-only. Browser code goes through /api/users/me.
  */
 
-import { db } from '@/lib/firebase/config';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, flat } from '@/lib/db/docstore';
 import logger from '@/lib/logger';
 import type { User } from '@/types';
 
-export class UserRepository {
-  private readonly collectionName = 'users';
+const users = collection('app_users');
 
+export class UserRepository {
   /**
    * Find user by ID
    */
   async findById(userId: string): Promise<User | null> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
-      const userDoc = await getDoc(userRef);
-
-      if (!userDoc.exists()) {
-        return null;
-      }
-
-      return {
-        id: userDoc.id,
-        ...userDoc.data(),
-      } as User;
+      const doc = await users.get(userId);
+      return doc ? (flat(doc) as unknown as User) : null;
     } catch (error) {
       logger.error('Failed to fetch user by ID', error as Error, { userId });
       throw error;
@@ -38,23 +29,8 @@ export class UserRepository {
    */
   async findByEmail(email: string): Promise<User | null> {
     try {
-      const usersRef = collection(db, this.collectionName);
-      const q = query(usersRef, where('email', '==', email));
-      const querySnapshot = await getDocs(q);
-
-      if (querySnapshot.empty) {
-        return null;
-      }
-
-      const userDoc = querySnapshot.docs[0];
-      if (!userDoc) {
-        return null;
-      }
-
-      return {
-        id: userDoc.id,
-        ...userDoc.data(),
-      } as User;
+      const doc = await users.where('email', '==', email).first();
+      return doc ? (flat(doc) as unknown as User) : null;
     } catch (error) {
       logger.error('Failed to fetch user by email', error as Error, { email });
       throw error;
@@ -66,22 +42,11 @@ export class UserRepository {
    */
   async create(userId: string, userData: Omit<User, 'id'>): Promise<User> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
       const now = new Date();
-
-      const user: Omit<User, 'id'> = {
-        ...userData,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      await setDoc(userRef, user);
+      const user: Omit<User, 'id'> = { ...userData, createdAt: now, updatedAt: now };
+      await users.set(userId, user);
       logger.info('User created', { userId, email: userData.email });
-
-      return {
-        id: userId,
-        ...user,
-      };
+      return { id: userId, ...user };
     } catch (error) {
       logger.error('Failed to create user', error as Error, { userId });
       throw error;
@@ -93,13 +58,7 @@ export class UserRepository {
    */
   async update(userId: string, updates: Partial<Omit<User, 'id' | 'createdAt'>>): Promise<void> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
-      
-      await updateDoc(userRef, {
-        ...updates,
-        updatedAt: new Date(),
-      });
-
+      await users.update(userId, { ...updates, updatedAt: new Date() });
       logger.info('User updated', { userId });
     } catch (error) {
       logger.error('Failed to update user', error as Error, { userId });
@@ -112,23 +71,12 @@ export class UserRepository {
    */
   async createOrUpdate(userId: string, userData: Partial<Omit<User, 'id'>>): Promise<void> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
-      const userDoc = await getDoc(userRef);
-
-      if (userDoc.exists()) {
-        // Update existing user
-        await updateDoc(userRef, {
-          ...userData,
-          updatedAt: new Date(),
-        });
+      const existing = await users.get(userId);
+      if (existing) {
+        await users.update(userId, { ...userData, updatedAt: new Date() });
         logger.info('User updated via upsert', { userId });
       } else {
-        // Create new user
-        await setDoc(userRef, {
-          ...userData,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
+        await users.set(userId, { ...userData, createdAt: new Date(), updatedAt: new Date() });
         logger.info('User created via upsert', { userId });
       }
     } catch (error) {
@@ -142,8 +90,7 @@ export class UserRepository {
    */
   async delete(userId: string): Promise<void> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
-      await deleteDoc(userRef);
+      await users.delete(userId);
       logger.info('User deleted', { userId });
     } catch (error) {
       logger.error('Failed to delete user', error as Error, { userId });
@@ -156,11 +103,7 @@ export class UserRepository {
    */
   async updateLastLogin(userId: string): Promise<void> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
-      await updateDoc(userRef, {
-        lastLogin: new Date(),
-        updatedAt: new Date(),
-      });
+      await users.update(userId, { lastLogin: new Date(), updatedAt: new Date() });
       logger.debug('User last login updated', { userId });
     } catch (error) {
       logger.error('Failed to update last login', error as Error, { userId });
@@ -173,9 +116,7 @@ export class UserRepository {
    */
   async exists(userId: string): Promise<boolean> {
     try {
-      const userRef = doc(db, this.collectionName, userId);
-      const userDoc = await getDoc(userRef);
-      return userDoc.exists();
+      return (await users.get(userId)) !== null;
     } catch (error) {
       logger.error('Failed to check user existence', error as Error, { userId });
       return false;
@@ -185,4 +126,3 @@ export class UserRepository {
 
 // Singleton instance
 export const userRepository = new UserRepository();
-

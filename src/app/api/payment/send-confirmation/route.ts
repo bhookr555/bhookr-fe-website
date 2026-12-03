@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import logger from '@/lib/logger';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
 import { sendEmail, generateOrderConfirmationEmail } from '@/lib/email';
 import type { OrderConfirmationData } from '@/lib/email/templates/order-confirmation';
 
@@ -24,19 +24,9 @@ export async function POST(request: NextRequest) {
     logger.info('[API] Sending order confirmation email', { orderId });
 
     // Fetch order details
-    const orderRef = adminDb?.collection('orders').doc(orderId);
-    
-    if (!adminDb || !orderRef) {
-      logger.error('[API] Database service unavailable', new Error('adminDb not initialized'));
-      return NextResponse.json(
-        { success: false, error: 'Database service unavailable' },
-        { status: 503 }
-      );
-    }
+    const orderDoc = await collection('app_orders').get(orderId);
 
-    const orderDoc = await orderRef.get();
-
-    if (!orderDoc.exists) {
+    if (!orderDoc) {
       logger.warn('[API] Order not found', { orderId });
       return NextResponse.json(
         { success: false, error: 'Order not found' },
@@ -44,7 +34,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const orderData = orderDoc.data();
+    const orderData = orderDoc.data;
 
     if (!orderData) {
       logger.error('[API] Order data is empty', new Error('Empty order data'), { orderId });
@@ -65,13 +55,12 @@ export async function POST(request: NextRequest) {
     // Get subscription details if it's a subscription order
     let subscriptionDetails: any = null;
     if (orderData.orderType === 'subscription') {
-      const subscriptionSnapshot = await adminDb.collection('subscriptions')
+      const subscriptionDoc = await collection('app_subscriptions')
         .where('orderId', '==', orderId)
-        .limit(1)
-        .get();
+        .first();
       
-      if (!subscriptionSnapshot.empty) {
-        const subData = subscriptionSnapshot.docs[0]?.data();
+      if (subscriptionDoc) {
+        const subData = subscriptionDoc.data;
         subscriptionDetails = {
           planName: subData?.planName || 'Subscription Plan',
           duration: subData?.activityAndDuration?.duration || 'Monthly',

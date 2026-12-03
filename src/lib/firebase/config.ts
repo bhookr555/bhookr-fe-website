@@ -1,6 +1,6 @@
+// Firebase is used for Authentication (and Analytics) only. App data lives in Supabase.
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
 
 const firebaseConfig = {
@@ -21,16 +21,14 @@ export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey);
 
 let app: FirebaseApp | undefined;
 let authInstance: Auth | undefined;
-let dbInstance: Firestore | undefined;
 
 if (isFirebaseConfigured) {
   app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
   authInstance = getAuth(app);
-  dbInstance = getFirestore(app);
 } else if (typeof window !== "undefined") {
   console.warn(
     "[Firebase] Skipped initialization — NEXT_PUBLIC_FIREBASE_API_KEY is missing. " +
-      "Auth and Firestore are disabled in this environment. " +
+      "Auth is disabled in this environment. " +
       "Copy .env.example to .env.local with real credentials to enable them."
   );
 }
@@ -39,7 +37,6 @@ if (isFirebaseConfigured) {
 // access in an unconfigured environment will throw a clear Firebase error,
 // but module load (and therefore page render) succeeds.
 export const auth = authInstance as Auth;
-export const db = dbInstance as Firestore;
 
 // Configure Google Auth Provider
 export const googleProvider = new GoogleAuthProvider();

@@ -1,23 +1,22 @@
 /**
  * Subscription Repository
- * Handles all subscription-related database operations
+ * Subscription documents (Supabase table app_subscriptions, formerly Firestore
+ * "subscriptions"). Server-only.
  */
 
-import { db } from '@/lib/firebase/config';
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { collection, flat } from '@/lib/db/docstore';
 import logger from '@/lib/logger';
 import type { Subscription } from '@/types';
 
-export class SubscriptionRepository {
-  private readonly collectionName = 'subscriptions';
+const subscriptions = collection('app_subscriptions');
 
+export class SubscriptionRepository {
   /**
    * Create new subscription
    */
   async create(subscription: Subscription): Promise<Subscription> {
     try {
-      const subRef = doc(db, this.collectionName, subscription.id);
-      await setDoc(subRef, subscription);
+      await subscriptions.set(subscription.id, subscription);
       logger.info('Subscription created', { subscriptionId: subscription.id, userId: subscription.userId });
       return subscription;
     } catch (error) {
@@ -31,17 +30,8 @@ export class SubscriptionRepository {
    */
   async findById(subscriptionId: string): Promise<Subscription | null> {
     try {
-      const subRef = doc(db, this.collectionName, subscriptionId);
-      const subDoc = await getDoc(subRef);
-
-      if (!subDoc.exists()) {
-        return null;
-      }
-
-      return {
-        id: subDoc.id,
-        ...subDoc.data(),
-      } as Subscription;
+      const doc = await subscriptions.get(subscriptionId);
+      return doc ? (flat(doc) as unknown as Subscription) : null;
     } catch (error) {
       logger.error('Failed to fetch subscription by ID', error as Error, { subscriptionId });
       throw error;
@@ -53,20 +43,12 @@ export class SubscriptionRepository {
    */
   async findActiveByUserId(userId: string): Promise<Subscription[]> {
     try {
-      const subsRef = collection(db, this.collectionName);
-      const q = query(
-        subsRef,
-        where('userId', '==', userId),
-        where('status', '==', 'active'),
-        orderBy('createdAt', 'desc')
-      );
-      
-      const querySnapshot = await getDocs(q);
-      
-      return querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Subscription[];
+      const docs = await subscriptions
+        .where('userId', '==', userId)
+        .where('status', '==', 'active')
+        .orderBy('createdAt', 'desc')
+        .get();
+      return docs.map((d) => flat(d) as unknown as Subscription);
     } catch (error) {
       logger.error('Failed to fetch active subscriptions', error as Error, { userId });
       throw error;
@@ -78,19 +60,8 @@ export class SubscriptionRepository {
    */
   async findByUserId(userId: string): Promise<Subscription[]> {
     try {
-      const subsRef = collection(db, this.collectionName);
-      const q = query(
-        subsRef,
-        where('userId', '==', userId),
-        orderBy('createdAt', 'desc')
-      );
-      
-      const querySnapshot = await getDocs(q);
-      
-      return querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Subscription[];
+      const docs = await subscriptions.where('userId', '==', userId).orderBy('createdAt', 'desc').get();
+      return docs.map((d) => flat(d) as unknown as Subscription);
     } catch (error) {
       logger.error('Failed to fetch subscriptions by user', error as Error, { userId });
       throw error;
@@ -102,11 +73,7 @@ export class SubscriptionRepository {
    */
   async updateStatus(subscriptionId: string, status: Subscription['status']): Promise<void> {
     try {
-      const subRef = doc(db, this.collectionName, subscriptionId);
-      await updateDoc(subRef, {
-        status,
-        updatedAt: new Date(),
-      });
+      await subscriptions.update(subscriptionId, { status, updatedAt: new Date() });
       logger.info('Subscription status updated', { subscriptionId, status });
     } catch (error) {
       logger.error('Failed to update subscription status', error as Error, { subscriptionId, status });
@@ -119,12 +86,7 @@ export class SubscriptionRepository {
    */
   async cancel(subscriptionId: string): Promise<void> {
     try {
-      const subRef = doc(db, this.collectionName, subscriptionId);
-      await updateDoc(subRef, {
-        status: 'cancelled',
-        endDate: new Date(),
-        updatedAt: new Date(),
-      });
+      await subscriptions.update(subscriptionId, { status: 'cancelled', endDate: new Date(), updatedAt: new Date() });
       logger.info('Subscription cancelled', { subscriptionId });
     } catch (error) {
       logger.error('Failed to cancel subscription', error as Error, { subscriptionId });
@@ -151,11 +113,7 @@ export class SubscriptionRepository {
    */
   async updateNextBillingDate(subscriptionId: string, nextBillingDate: Date): Promise<void> {
     try {
-      const subRef = doc(db, this.collectionName, subscriptionId);
-      await updateDoc(subRef, {
-        nextBillingDate,
-        updatedAt: new Date(),
-      });
+      await subscriptions.update(subscriptionId, { nextBillingDate, updatedAt: new Date() });
       logger.info('Subscription billing date updated', { subscriptionId });
     } catch (error) {
       logger.error('Failed to update billing date', error as Error, { subscriptionId });
@@ -166,4 +124,3 @@ export class SubscriptionRepository {
 
 // Singleton instance
 export const subscriptionRepository = new SubscriptionRepository();
-

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeCrmStaff } from "@/lib/api-auth";
-import { adminDb } from "@/lib/firebase/admin";
+import { collection } from "@/lib/db/docstore";
 import logger from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -19,24 +19,17 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (!adminDb) {
-      return NextResponse.json(
-        { success: false, error: "Firebase Admin not initialized" },
-        { status: 500 }
-      );
-    }
-
     logger.info("[CRM API] Getting next invoice number", {
       staffRole: authStatus.role,
     });
 
     // 2. Fetch the counter
-    const counterDoc = await adminDb.collection("metadata").doc("invoice_counter").get();
+    const counterDoc = await collection("app_metadata").get("invoice_counter");
     
     let nextInvoiceNumber = 571; // Default starting sequence number
     
-    if (counterDoc.exists) {
-      const data = counterDoc.data();
+    if (counterDoc) {
+      const data = counterDoc.data;
       if (data && typeof data.lastNumber === "number") {
         nextInvoiceNumber = data.lastNumber + 1;
       }
