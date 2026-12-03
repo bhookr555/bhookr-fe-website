@@ -36,20 +36,31 @@ export async function POST(request: NextRequest) {
       const rawPhone = (body as any)?.phone || (body as any)?.phoneNumber;
       const phoneDigits = rawPhone ? String(rawPhone).replace(/\D/g, "") : null;
 
-      await supabaseAdmin.from('leads').upsert(
-        {
-          name: validatedData.name.trim(),
-          email: cleanEmail,
-          phone_number: phoneDigits || null,
-          goal: validatedData.subject || "Contact Form Inquiry",
-          food_love: validatedData.message || null,
-          status: "new",
-          lead_source: "website",
-          last_step_completed: 1,
-          created_at: new Date().toISOString(),
-        },
-        { onConflict: "email,lead_source" }
-      );
+      // Always a new row. (This used to upsert on email + lead_source, which
+      // overwrote an existing subscribe-form lead: status reset to "new", step to 1.)
+      const inquiry = {
+        name: validatedData.name.trim(),
+        email: cleanEmail,
+        phone_number: phoneDigits || null,
+        goal: validatedData.subject || "Contact Form Inquiry",
+        food_love: validatedData.message || null,
+        status: "new",
+        lead_source: "website",
+        last_step_completed: 1,
+        created_at: new Date().toISOString(),
+      };
+      let { error: insertErr } = await supabaseAdmin.from('leads').insert(inquiry);
+
+      // Until the (email, lead_source) unique rule is dropped, a second row for the
+      // same email needs a distinct lead_source, same as /api/crm/leads/submit does.
+      if (insertErr && insertErr.code === "23505") {
+        ({ error: insertErr } = await supabaseAdmin
+          .from('leads')
+          .insert({ ...inquiry, lead_source: `website_repeat_${Date.now()}` }));
+      }
+      if (insertErr) {
+        console.warn('[Contact API] Failed to save inquiry to Supabase leads:', insertErr.message);
+      }
     } catch (dbErr) {
       console.warn('[Contact API] Failed to save inquiry to Supabase leads:', dbErr);
     }
