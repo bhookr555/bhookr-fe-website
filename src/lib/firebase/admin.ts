@@ -1,6 +1,7 @@
+// Firebase Admin is used for Authentication only (verifying ID tokens, managing
+// staff accounts). App data lives in Supabase; see src/lib/db/docstore.ts.
 import { initializeApp, getApps, cert, App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
 
 let app: App | undefined;
 
@@ -12,7 +13,7 @@ if (getApps().length === 0) {
       : undefined;
 
     if (!privateKey || !process.env.FIREBASE_PROJECT_ID || !process.env.FIREBASE_CLIENT_EMAIL) {
-      console.warn("[Firebase Admin] Missing required environment variables. Real-time pipeline database features will be disabled.");
+      console.warn("[Firebase Admin] Missing required environment variables. Server-side auth checks will be disabled.");
     } else {
       app = initializeApp({
         credential: cert({
@@ -25,7 +26,7 @@ if (getApps().length === 0) {
     }
   } catch (error) {
     console.error("[Firebase Admin] Initialization error:", error);
-    console.error("[Firebase Admin] Pipeline database operations will fail without proper initialization.");
+    console.error("[Firebase Admin] Server-side auth checks will fail without proper initialization.");
   }
 } else {
   app = getApps()[0];
@@ -34,6 +35,5 @@ if (getApps().length === 0) {
 
 // Export services
 export const adminAuth = app ? getAuth(app) : null;
-export const adminDb = app ? getFirestore(app) : null;
 
 export default app;

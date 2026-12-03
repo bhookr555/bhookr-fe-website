@@ -1,4 +1,4 @@
-import { adminDb } from "@/lib/firebase/admin";
+import { collection } from "@/lib/db/docstore";
 import logger from "@/lib/logger";
 import type { CrmRole } from "@/lib/crm/auth";
 
@@ -16,7 +16,7 @@ function asCrmRole(value: unknown): CrmRole | null {
  * 1. Supabase `crm_users`, matched by email. `crm_users.id` is a uuid, so the
  *    Firebase uid is only compared when it is itself a uuid; mixing a non-uuid
  *    into the filter makes Postgres reject the whole query.
- * 2. Firestore `users/{uid}` as a fallback.
+ * 2. The user profile `app_users/{uid}` (formerly Firestore `users/{uid}`) as a fallback.
  */
 export async function lookupCrmRole(uid: string, email: string): Promise<CrmRole | null> {
   const cleanEmail = email.trim().toLowerCase();
@@ -42,13 +42,13 @@ export async function lookupCrmRole(uid: string, email: string): Promise<CrmRole
     logger.warn("crm_users role lookup error:", err as Error);
   }
 
-  if (adminDb && uid) {
+  if (uid) {
     try {
-      const doc = await adminDb.collection("users").doc(uid).get();
-      const role = asCrmRole(doc.exists ? doc.data()?.role : null);
+      const doc = await collection("app_users").get(uid);
+      const role = asCrmRole(doc?.data?.role);
       if (role) return role;
     } catch (err) {
-      logger.warn("Firestore role lookup failed (e.g. quota exceeded):", err as Error);
+      logger.warn("app_users role lookup failed:", err as Error);
     }
   }
 

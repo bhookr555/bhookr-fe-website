@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import logger from '@/lib/logger';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
 
 /**
  * Validation schema for order ID parameter
@@ -43,22 +43,9 @@ export async function GET(request: NextRequest) {
     const validatedOrderId = orderIdSchema.parse(orderId);
     
     // Fetch order from database
-    const orderRef = adminDb?.collection('orders').doc(validatedOrderId);
+    const orderDoc = await collection('app_orders').get(validatedOrderId);
     
-    if (!adminDb || !orderRef) {
-      logger.error('[API] Firebase Admin not initialized', new Error('Firebase Admin unavailable'));
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Database service unavailable',
-        },
-        { status: 503 }
-      );
-    }
-    
-    const orderDoc = await orderRef.get();
-    
-    if (!orderDoc.exists) {
+    if (!orderDoc) {
       logger.warn('[API] Order not found', { orderId: validatedOrderId });
       
       return NextResponse.json(
@@ -70,7 +57,7 @@ export async function GET(request: NextRequest) {
       );
     }
     
-    const orderData = orderDoc.data();
+    const orderData = orderDoc.data;
     
     if (!orderData) {
       logger.error('[API] Order data is empty', new Error('Empty order data'), {

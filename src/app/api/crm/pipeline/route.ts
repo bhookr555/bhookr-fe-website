@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { collection } from "@/lib/db/docstore";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { normalizeSheetStatus, type PipelineEntry, type PipelineStatus } from "@/lib/crm/pipeline";
 import type { CrmRole } from "@/lib/crm/auth";
@@ -7,13 +7,15 @@ import { authorizeCrmStaff } from "@/lib/api-auth";
 
 export const dynamic = "force-dynamic";
 
+const crmPipeline = collection("crm_pipeline");
+
 function normaliseEmail(email: string): string {
   return String(email ?? "").toLowerCase().trim();
 }
 
 /**
  * GET /api/crm/pipeline
- * Fetch all status mappings from Firestore + Supabase leads table (includes noteHistory)
+ * Fetch all status mappings from crm_pipeline + the Supabase leads table (includes noteHistory)
  */
 export async function GET(req: NextRequest) {
   const authStatus = await authorizeCrmStaff(req);
@@ -26,12 +28,12 @@ export async function GET(req: NextRequest) {
 
   const pipeline: Record<string, PipelineEntry> = {};
 
-  // 1. Fetch from Firestore crm_pipeline collection (if initialized)
-  if (adminDb) {
+  // 1. Fetch notes / history / payment details from crm_pipeline
+  {
     try {
-      const snapshot = await adminDb.collection("crm_pipeline").get();
-      snapshot.docs.forEach((doc) => {
-        const data = doc.data();
+      const docs = await crmPipeline.all();
+      docs.forEach((doc) => {
+        const data = doc.data;
         pipeline[doc.id] = {
           email: doc.id,
           leadId: data.leadId,
@@ -46,8 +48,8 @@ export async function GET(req: NextRequest) {
           paymentMethod: data.paymentMethod,
         };
       });
-    } catch (fbErr) {
-      console.warn("[pipeline API] Firestore read warning:", fbErr);
+    } catch (pipelineErr) {
+      console.warn("[pipeline API] crm_pipeline read warning:", pipelineErr);
     }
   }
 
@@ -119,7 +121,7 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/crm/pipeline
- * Upsert or delete a status mapping in Supabase and Firestore.
+ * Upsert or delete a status mapping (leads table + crm_pipeline).
  */
 export async function POST(req: NextRequest) {
   const authStatus = await authorizeCrmStaff(req);
@@ -188,8 +190,8 @@ export async function POST(req: NextRequest) {
           .update({ status: "new", updated_at: nowIso })
           .eq("id", rawLeadId);
       }
-      if (adminDb && key) {
-        await adminDb.collection("crm_pipeline").doc(key).delete();
+      if (key) {
+        await crmPipeline.delete(key);
       }
       return NextResponse.json({ success: true, savedTo: "supabase" });
     }
@@ -204,10 +206,9 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (adminDb && key) {
-        const docRef = adminDb.collection("crm_pipeline").doc(key);
-        const existing = await docRef.get();
-        const existingData = existing.exists ? existing.data()! : {};
+      if (key) {
+        const existing = await crmPipeline.get(key);
+        const existingData: Record<string, any> = existing ? existing.data : {};
         const existingHistory: Array<{ text: string; savedBy: string; savedAt: string }> =
           existingData.noteHistory ?? [];
 
@@ -225,7 +226,8 @@ export async function POST(req: NextRequest) {
           savedAt: nowIso,
         });
 
-        await docRef.set(
+        await crmPipeline.set(
+          key,
           {
             leadId: rawLeadId || existingData.leadId || null,
             email: existingData.email || (rawInput.includes("@") ? rawInput.toLowerCase() : null),
@@ -237,7 +239,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      return NextResponse.json({ success: true, savedTo: "supabase_and_firebase" });
+      return NextResponse.json({ success: true, savedTo: "supabase" });
     }
 
     // ── 3. STATUS UPDATE ACTION ──────────────────────────────────────────────
@@ -285,12 +287,11 @@ export async function POST(req: NextRequest) {
       console.warn("[pipeline API] Supabase status update warning:", sbErr);
     }
 
-    // 3B. AUDIT TRAIL: Update Firestore crm_pipeline (if initialized)
-    if (adminDb && key) {
+    // 3B. AUDIT TRAIL: Update crm_pipeline
+    if (key) {
       try {
-        const docRef = adminDb.collection("crm_pipeline").doc(key);
-        const existing = await docRef.get();
-        const existingData = existing.exists ? existing.data()! : {};
+        const existing = await crmPipeline.get(key);
+        const existingData: Record<string, any> = existing ? existing.data : {};
         const existingStatusHistory: Array<{ status: string; changedBy: string; changedAt: string }> =
           existingData.statusHistory ?? [];
 
@@ -321,9 +322,9 @@ export async function POST(req: NextRequest) {
         if (extras?.amount !== undefined) payload.amount = extras.amount;
         if (extras?.paymentMethod !== undefined) payload.paymentMethod = extras.paymentMethod;
 
-        await docRef.set(payload, { merge: true });
-      } catch (fbErr) {
-        console.warn("[pipeline API] Firestore audit trail update warning:", fbErr);
+        await crmPipeline.set(key, payload, { merge: true });
+      } catch (pipelineErr) {
+        console.warn("[pipeline API] crm_pipeline audit trail update warning:", pipelineErr);
       }
     }
 

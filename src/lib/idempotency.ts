@@ -4,22 +4,22 @@
  * Prevents duplicate operations by caching request results.
  * Essential for payment operations to prevent double charges.
  * 
- * Uses Firestore for persistence (can be replaced with Redis for better performance).
+ * Uses Supabase (table idempotency_keys) for persistence.
  */
 
-import { adminDb } from '@/lib/firebase/admin';
+import { collection, toDate } from '@/lib/db/docstore';
 import logger from '@/lib/logger';
 
 export interface IdempotencyKey {
   key: string;
   result: any;
   status: 'processing' | 'completed' | 'failed';
-  createdAt: Date | FirebaseFirestore.Timestamp;
-  expiresAt: Date | FirebaseFirestore.Timestamp;
+  createdAt: Date | string;
+  expiresAt: Date | string;
   metadata?: Record<string, any>;
 }
 
-const IDEMPOTENCY_COLLECTION = 'idempotency_keys';
+const idempotencyKeys = collection<IdempotencyKey>('idempotency_keys');
 const DEFAULT_TTL_HOURS = 24; // Keep idempotency keys for 24 hours
 
 /**
@@ -43,47 +43,35 @@ export function generateIdempotencyKey(
 export async function checkIdempotency(
   key: string
 ): Promise<{ exists: boolean; result?: any; status?: string; isStale?: boolean }> {
-  if (!adminDb) {
-    logger.warn('[Idempotency] Firestore not initialized, skipping check');
-    return { exists: false };
-  }
-  
   try {
     // Add timeout to prevent hanging (5 seconds)
     const timeoutPromise = new Promise<null>((_, reject) => 
       setTimeout(() => reject(new Error('Idempotency check timeout')), 5000)
     );
     
-    const docPromise = adminDb
-      .collection(IDEMPOTENCY_COLLECTION)
-      .doc(key)
-      .get();
+    const docPromise = idempotencyKeys.get(key);
     
-    const doc = await Promise.race([docPromise, timeoutPromise]) as FirebaseFirestore.DocumentSnapshot;
+    const doc = await Promise.race([docPromise, timeoutPromise]);
     
-    if (!doc || !doc.exists) {
+    if (!doc) {
       return { exists: false };
     }
     
-    const data = doc.data() as IdempotencyKey;
+    const data = doc.data;
     
     // Check if expired
     const now = new Date();
-    const expiresAt = data.expiresAt instanceof Date 
-      ? data.expiresAt 
-      : data.expiresAt.toDate();
+    const expiresAt = toDate(data.expiresAt) || new Date(0);
     
     if (expiresAt < now) {
       // Expired, treat as not exists
       logger.info('[Idempotency] Key expired, treating as new request', { key });
-      await doc.ref.delete().catch(() => {}); // Don't block on delete failure
+      await idempotencyKeys.delete(key).catch(() => {}); // Don't block on delete failure
       return { exists: false };
     }
     
     // Check if processing state is stale (older than 2 minutes)
-    const createdAt = data.createdAt instanceof Date 
-      ? data.createdAt 
-      : (data.createdAt as any).toDate?.() || new Date();
+    const createdAt = toDate(data.createdAt) || new Date();
     const ageMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
     const isStale = data.status === 'processing' && ageMinutes > 2;
     
@@ -122,11 +110,6 @@ export async function storeIdempotentResult(
   status: 'completed' | 'failed',
   metadata?: Record<string, any>
 ): Promise<void> {
-  if (!adminDb) {
-    logger.warn('[Idempotency] Firestore not initialized, skipping store');
-    return;
-  }
-  
   try {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + DEFAULT_TTL_HOURS * 60 * 60 * 1000);
@@ -140,10 +123,7 @@ export async function storeIdempotentResult(
       metadata,
     };
     
-    await adminDb
-      .collection(IDEMPOTENCY_COLLECTION)
-      .doc(key)
-      .set(idempotencyData);
+    await idempotencyKeys.set(key, idempotencyData);
     
     logger.info('[Idempotency] Stored result', {
       key,
@@ -163,26 +143,19 @@ export async function markAsProcessing(
   key: string,
   metadata?: Record<string, any>
 ): Promise<boolean> {
-  if (!adminDb) {
-    return true; // Allow operation if Firestore not available
-  }
-  
   try {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + DEFAULT_TTL_HOURS * 60 * 60 * 1000);
     
-    const docRef = adminDb.collection(IDEMPOTENCY_COLLECTION).doc(key);
-    const doc = await docRef.get();
+    const doc = await idempotencyKeys.get(key);
     
-    if (doc.exists) {
-      const data = doc.data() as IdempotencyKey;
+    if (doc) {
+      const data = doc.data;
       
       // Check if already processing
       if (data.status === 'processing') {
         // Check if stale (older than 2 minutes)
-        const createdAt = data.createdAt instanceof Date 
-          ? data.createdAt 
-          : (data.createdAt as any).toDate?.() || new Date();
+        const createdAt = toDate(data.createdAt) || new Date();
         const ageMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
         
         if (ageMinutes > 2) {
@@ -202,7 +175,7 @@ export async function markAsProcessing(
     }
     
     // Mark as processing (overwrite if stale)
-    await docRef.set({
+    await idempotencyKeys.set(key, {
       key,
       result: null,
       status: 'processing',
@@ -223,35 +196,25 @@ export async function markAsProcessing(
  * Cleanup expired idempotency keys (run as cron job)
  */
 export async function cleanupExpiredKeys(): Promise<number> {
-  if (!adminDb) {
-    return 0;
-  }
-  
   try {
     const now = new Date();
     
-    const snapshot = await adminDb
-      .collection(IDEMPOTENCY_COLLECTION)
+    const expired = await idempotencyKeys
       .where('expiresAt', '<', now)
       .limit(100) // Process in batches
       .get();
     
-    if (snapshot.empty) {
+    if (expired.length === 0) {
       return 0;
     }
     
-    const batch = adminDb.batch();
-    snapshot.docs.forEach(doc => {
-      batch.delete(doc.ref);
-    });
-    
-    await batch.commit();
+    await idempotencyKeys.deleteMany(expired.map((d) => d.id));
     
     logger.info('[Idempotency] Cleaned up expired keys', {
-      count: snapshot.size,
+      count: expired.length,
     });
     
-    return snapshot.size;
+    return expired.length;
   } catch (error) {
     logger.error('[Idempotency] Failed to cleanup expired keys', error as Error);
     return 0;

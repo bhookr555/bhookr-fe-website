@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { collection } from "@/lib/db/docstore";
+
+const appSubscriptions = collection("app_subscriptions");
 import { requireAuth } from "@/lib/api-auth";
 import logger from "@/lib/logger";
 
@@ -21,23 +23,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!adminDb) {
-      logger.error('Firebase Admin not initialized');
-      return NextResponse.json(
-        { error: "Service temporarily unavailable" },
-        { status: 503 }
-      );
-    }
-
     // Find subscription by orderId
-    const subscriptionsRef = adminDb.collection("subscriptions");
-    const snapshot = await subscriptionsRef
+    const subscriptionDoc = await appSubscriptions
       .where("orderId", "==", orderId)
       .where("userId", "==", user.uid)
-      .limit(1)
-      .get();
+      .first();
 
-    if (snapshot.empty) {
+    if (!subscriptionDoc) {
       logger.warn('Subscription not found for order', { orderId, userId: user.uid });
       return NextResponse.json(
         { error: "Subscription not found" },
@@ -45,16 +37,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const subscriptionDoc = snapshot.docs[0];
-    if (!subscriptionDoc) {
-      logger.warn('Subscription document is undefined', { orderId, userId: user.uid });
-      return NextResponse.json(
-        { error: "Subscription not found" },
-        { status: 404 }
-      );
-    }
-    
-    const subscriptionData = subscriptionDoc.data();
+    const subscriptionData = subscriptionDoc.data;
 
     // Check if already active
     if (subscriptionData.status === 'active') {
@@ -70,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Activate the subscription
-    await subscriptionDoc.ref.update({
+    await appSubscriptions.update(subscriptionDoc.id, {
       status: "active",
       activatedAt: new Date(),
       updatedAt: new Date(),

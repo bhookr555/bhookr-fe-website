@@ -13,7 +13,6 @@ import {
   browserLocalPersistence
 } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured } from '@/lib/firebase/config';
-import { userRepository } from '@/lib/repositories';
 
 interface AuthContextType {
   user: User | null;
@@ -59,6 +58,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Creates/updates the signed-in user's profile via the server (needs the auth cookie)
+  const syncProfile = async (profile: { name?: string; image?: string }) => {
+    try {
+      await fetch('/api/users/me', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      });
+    } catch (error) {
+      console.error('Error updating user profile:', error);
+    }
+  };
+
   useEffect(() => {
     // If Firebase isn't configured (e.g., local dev without .env.local),
     // stay in a permanent "signed-out" state instead of crashing.
@@ -82,28 +94,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await setAuthCookie(user);
       }
       
-      // Create/update user document in Firestore
+      // Create the profile on first login, otherwise record the login (server-side, Supabase)
       if (user) {
-        try {
-          const exists = await userRepository.exists(user.uid);
-          
-          if (!exists) {
-            // Create new user document
-            await userRepository.create(user.uid, {
-              email: user.email || '',
-              name: user.displayName || '',
-              image: user.photoURL || undefined,
-              role: 'user',
-              createdAt: new Date(),
-              updatedAt: new Date(),
-            });
-          } else {
-            // Update last login
-            await userRepository.updateLastLogin(user.uid);
-          }
-        } catch (error) {
-          console.error('Error updating user document:', error);
-        }
+        await syncProfile({ name: user.displayName || '', image: user.photoURL || undefined });
       }
       
       setLoading(false);
@@ -154,14 +147,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         displayName: name
       });
       
-      // Create user document in Firestore
-      await userRepository.create(result.user.uid, {
-        email: result.user.email || '',
-        name: name,
-        role: 'user',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
+      // Make sure the auth cookie is set, then save the name on the profile
+      await setAuthCookie(result.user);
+      await syncProfile({ name });
     } catch (error) {
       console.error('Error signing up with email:', error);
       throw error;

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase/config";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { z } from "zod";
+import { collection } from "@/lib/db/docstore";
+import { authorizeCrmStaff } from "@/lib/api-auth";
+
+const appOrders = collection("app_orders");
 
 const UpdateStatusSchema = z.object({
   orderId: z.string(),
@@ -11,21 +13,26 @@ const UpdateStatusSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  // Staff only (this route had no auth check). Auditors are read-only.
+  const authStatus = await authorizeCrmStaff(request);
+  if (!authStatus.authorized || (authStatus.role || "").toLowerCase() === "auditor") {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+
   try {
     const body = await request.json();
     const { orderId, status, paymentStatus, message } = UpdateStatusSchema.parse(body);
 
-    const orderRef = doc(db, "orders", orderId);
-    const orderDoc = await getDoc(orderRef);
+    const orderDoc = await appOrders.get(orderId);
 
-    if (!orderDoc.exists()) {
+    if (!orderDoc) {
       return NextResponse.json(
         { success: false, error: "Order not found" },
         { status: 404 }
       );
     }
 
-    const orderData = orderDoc.data();
+    const orderData = orderDoc.data;
     const trackingUpdates = orderData.trackingUpdates || [];
 
     // Add new tracking update
@@ -50,7 +57,7 @@ export async function POST(request: NextRequest) {
       updateData.actualDelivery = new Date();
     }
 
-    await updateDoc(orderRef, updateData);
+    await appOrders.update(orderId, updateData);
 
     return NextResponse.json({
       success: true,

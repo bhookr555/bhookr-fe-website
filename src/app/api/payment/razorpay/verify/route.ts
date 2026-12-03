@@ -18,7 +18,10 @@ import logger from '@/lib/logger';
 import { verifyRazorpayPayment, fetchPaymentDetails } from '@/lib/payment/razorpay';
 import { updateOrderStatus, createPaymentTransaction, getOrder } from '@/lib/repositories/payment-repository';
 import { alertPaymentVerificationFailed } from '@/lib/notifications/admin-alerts';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
+
+const appOrders = collection('app_orders');
+const appSubscriptions = collection('app_subscriptions');
 import { submitOrderToSheet } from '@/lib/google-sheets';
 import type { PaymentTransaction } from '@/types/payment';
 import { sendEmail, generateOrderConfirmationEmail } from '@/lib/email';
@@ -82,10 +85,10 @@ export async function POST(request: NextRequest) {
     });
     
     // 4. Check if already verified (idempotency check)
-    if (adminDb) {
-      const orderDoc = await adminDb.collection('orders').doc(validatedData.orderId).get();
-      if (orderDoc.exists) {
-        const orderData = orderDoc.data();
+    {
+      const orderDoc = await appOrders.get(validatedData.orderId);
+      if (orderDoc) {
+        const orderData = orderDoc.data;
         if (orderData?.status === 'PAID') {
           logger.info('[API] Payment already verified, returning cached result', {
             orderId: validatedData.orderId,
@@ -317,31 +320,24 @@ export async function POST(request: NextRequest) {
 
     // 7.1 Activate subscription if order is for subscription
     try {
-      if (!adminDb) {
-        throw new Error('Firebase Admin not initialized');
-      }
-      
       logger.info('[API] Searching for subscription to activate', {
         orderId: validatedData.orderId,
         userId: user.uid,
       });
       
       // Find subscription by orderId
-      const subscriptionsRef = adminDb.collection('subscriptions');
-      const subscriptionSnapshot = await subscriptionsRef
+      const subscriptionDoc = await appSubscriptions
         .where('orderId', '==', validatedData.orderId)
         .where('userId', '==', user.uid)
-        .limit(1)
-        .get();
+        .first();
       
       logger.info('[API] Subscription query result', {
-        found: !subscriptionSnapshot.empty,
-        count: subscriptionSnapshot.docs.length,
+        found: Boolean(subscriptionDoc),
+        count: subscriptionDoc ? 1 : 0,
       });
       
-      if (!subscriptionSnapshot.empty) {
-        const subscriptionDoc = subscriptionSnapshot.docs[0]!;
-        const subData = subscriptionDoc.data();
+      if (subscriptionDoc) {
+        const subData = subscriptionDoc.data;
         
         logger.info('[API] Found subscription document', {
           subscriptionId: subscriptionDoc.id,
@@ -351,7 +347,7 @@ export async function POST(request: NextRequest) {
         
         // Only activate if currently pending
         if (subData.status === 'pending') {
-          await subscriptionDoc.ref.update({
+          await appSubscriptions.update(subscriptionDoc.id, {
             status: 'active',
             activatedAt: new Date(),
             updatedAt: new Date(),
@@ -520,13 +516,12 @@ export async function POST(request: NextRequest) {
         // Get subscription details if it's a subscription order
         let subscriptionDetails: OrderConfirmationData['subscriptionDetails'] = undefined;
         if (orderData.orderType === 'subscription') {
-          const subscriptionSnapshot = await adminDb!.collection('subscriptions')
+          const subscriptionDoc = await appSubscriptions
             .where('orderId', '==', validatedData.orderId)
-            .limit(1)
-            .get();
+            .first();
           
-          if (!subscriptionSnapshot.empty) {
-            const subData = subscriptionSnapshot.docs[0]?.data();
+          if (subscriptionDoc) {
+            const subData = subscriptionDoc.data;
             
             // Helper to safely convert Firestore Timestamp or Date to Date
             const toSafeDate = (dateValue: any): Date => {

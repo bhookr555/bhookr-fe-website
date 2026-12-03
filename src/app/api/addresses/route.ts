@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase/config";
-import { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where } from "firebase/firestore";
 import { z } from "zod";
+import { collection, flat } from "@/lib/db/docstore";
+import { getAuthenticatedUser } from "@/lib/api-auth";
+
+const addresses = collection("user_addresses");
+
+// The signed-in user's uid from the Firebase ID token. (Formerly an unverified
+// x-user-id header, which anyone could set.)
+async function currentUserId(request: NextRequest): Promise<string | null> {
+  const user = await getAuthenticatedUser(request).catch(() => null);
+  return user?.uid ?? null;
+}
 
 const AddressSchema = z.object({
   fullName: z.string().min(2),
@@ -16,7 +25,7 @@ const AddressSchema = z.object({
 // GET - Fetch all saved addresses for user
 export async function GET(request: NextRequest) {
   try {
-    const userId = request.headers.get("x-user-id");
+    const userId = await currentUserId(request);
     
     if (!userId) {
       return NextResponse.json(
@@ -25,16 +34,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const addressesRef = collection(db, "addresses");
-    const q = query(addressesRef, where("userId", "==", userId));
-    const snapshot = await getDocs(q);
-    
-    const addresses = snapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data(),
-    }));
+    const list = (await addresses.where("userId", "==", userId).get()).map(flat);
 
-    return NextResponse.json({ success: true, addresses });
+    return NextResponse.json({ success: true, addresses: list });
   } catch (error) {
     console.error("Error fetching addresses:", error);
     return NextResponse.json(
@@ -47,7 +49,7 @@ export async function GET(request: NextRequest) {
 // POST - Add new address
 export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get("x-user-id");
+    const userId = await currentUserId(request);
     
     if (!userId) {
       return NextResponse.json(
@@ -61,22 +63,11 @@ export async function POST(request: NextRequest) {
 
     // If this is the default address, unset all other defaults
     if (addressData.isDefault) {
-      const addressesRef = collection(db, "addresses");
-      const q = query(
-        addressesRef,
-        where("userId", "==", userId),
-        where("isDefault", "==", true)
-      );
-      const snapshot = await getDocs(q);
-      
-      const updatePromises = snapshot.docs.map((doc) =>
-        updateDoc(doc.ref, { isDefault: false })
-      );
-      await Promise.all(updatePromises);
+      const defaults = await addresses.where("userId", "==", userId).where("isDefault", "==", true).get();
+      await Promise.all(defaults.map((d) => addresses.update(d.id, { isDefault: false })));
     }
 
-    const addressesRef = collection(db, "addresses");
-    const docRef = await addDoc(addressesRef, {
+    const newId = await addresses.add({
       ...addressData,
       userId,
       createdAt: new Date(),
@@ -85,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      address: { id: docRef.id, ...addressData },
+      address: { id: newId, ...addressData },
     });
   } catch (error) {
     console.error("Error adding address:", error);
@@ -105,7 +96,7 @@ export async function POST(request: NextRequest) {
 // PUT - Update address
 export async function PUT(request: NextRequest) {
   try {
-    const userId = request.headers.get("x-user-id");
+    const userId = await currentUserId(request);
     
     if (!userId) {
       return NextResponse.json(
@@ -126,24 +117,21 @@ export async function PUT(request: NextRequest) {
 
     const validatedData = AddressSchema.parse(addressData);
 
-    // If setting as default, unset other defaults
-    if (validatedData.isDefault) {
-      const addressesRef = collection(db, "addresses");
-      const q = query(
-        addressesRef,
-        where("userId", "==", userId),
-        where("isDefault", "==", true)
+    const existing = await addresses.get(String(id));
+    if (!existing || existing.data.userId !== userId) {
+      return NextResponse.json(
+        { success: false, error: "Address not found" },
+        { status: 404 }
       );
-      const snapshot = await getDocs(q);
-      
-      const updatePromises = snapshot.docs
-        .filter((doc) => doc.id !== id)
-        .map((doc) => updateDoc(doc.ref, { isDefault: false }));
-      await Promise.all(updatePromises);
     }
 
-    const addressRef = doc(db, "addresses", id);
-    await updateDoc(addressRef, {
+    // If setting as default, unset other defaults
+    if (validatedData.isDefault) {
+      const defaults = await addresses.where("userId", "==", userId).where("isDefault", "==", true).get();
+      await Promise.all(defaults.filter((d) => d.id !== id).map((d) => addresses.update(d.id, { isDefault: false })));
+    }
+
+    await addresses.update(String(id), {
       ...validatedData,
       updatedAt: new Date(),
     });
@@ -170,7 +158,7 @@ export async function PUT(request: NextRequest) {
 // DELETE - Delete address
 export async function DELETE(request: NextRequest) {
   try {
-    const userId = request.headers.get("x-user-id");
+    const userId = await currentUserId(request);
     
     if (!userId) {
       return NextResponse.json(
@@ -189,8 +177,15 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const addressRef = doc(db, "addresses", id);
-    await deleteDoc(addressRef);
+    const existing = await addresses.get(id);
+    if (!existing || existing.data.userId !== userId) {
+      return NextResponse.json(
+        { success: false, error: "Address not found" },
+        { status: 404 }
+      );
+    }
+
+    await addresses.delete(id);
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -4,7 +4,9 @@
  */
 
 import { NextRequest } from 'next/server';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
+
+const csrfTokenTable = collection('csrf_tokens');
 import logger from './logger';
 
 /**
@@ -50,13 +52,9 @@ class CsrfTokenStore {
 
     this.tokens.set(key, record);
 
-    if (adminDb) {
+    {
       const docId = Buffer.from(key).toString('base64url');
-      adminDb
-        .collection('csrf_tokens')
-        .doc(docId)
-        .set(record)
-        .catch((e) => logger.warn('[csrf] Firestore write error:', e));
+      csrfTokenTable.set(docId, record).catch((e) => logger.warn('[csrf] token store write error:', e));
     }
     
     return token;
@@ -77,9 +75,9 @@ class CsrfTokenStore {
     const now = Date.now();
     if (now - stored.createdAt > this.TOKEN_LIFETIME) {
       this.tokens.delete(key);
-      if (adminDb) {
+      {
         const docId = Buffer.from(key).toString('base64url');
-        adminDb.collection('csrf_tokens').doc(docId).delete().catch(() => {});
+        csrfTokenTable.delete(docId).catch(() => {});
       }
       return false;
     }
@@ -102,9 +100,9 @@ class CsrfTokenStore {
     
     if (valid) {
       this.tokens.delete(key);
-      if (adminDb) {
+      {
         const docId = Buffer.from(key).toString('base64url');
-        adminDb.collection('csrf_tokens').doc(docId).delete().catch(() => {});
+        csrfTokenTable.delete(docId).catch(() => {});
       }
     }
     

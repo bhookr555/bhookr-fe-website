@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkHealth as checkFirebaseHealth } from "@/lib/firebase/connection-pool";
+import { supabaseAdmin } from "@/lib/supabase/server";
 import { getRateLimitStats } from "@/lib/rate-limit";
 import { isFirebaseAdminConfigured } from "@/lib/env";
 
@@ -11,8 +11,15 @@ export async function GET() {
   const startTime = Date.now();
 
   try {
-    // Check Firebase health
-    const firebaseHealth = await checkFirebaseHealth();
+    // Check database health (Supabase holds all app data; Firebase is used for Auth only)
+    const dbStart = Date.now();
+    const { error: dbError } = await supabaseAdmin
+      .from("app_metadata")
+      .select("id", { head: true, count: "exact" });
+    const databaseHealth = {
+      healthy: !dbError,
+      details: dbError ? { error: dbError.message } : { latencyMs: Date.now() - dbStart },
+    };
 
     // Get rate limiting stats
     const rateLimitStats = getRateLimitStats();
@@ -24,7 +31,7 @@ export async function GET() {
     };
 
     // Calculate overall health
-    const isHealthy = firebaseHealth.healthy;
+    const isHealthy = databaseHealth.healthy;
 
     const health = {
       status: isHealthy ? "healthy" : "degraded",
@@ -32,9 +39,9 @@ export async function GET() {
       uptime: process.uptime(),
       responseTime: Date.now() - startTime,
       services: {
-        firebase: {
-          status: firebaseHealth.healthy ? "healthy" : "unhealthy",
-          details: firebaseHealth.details,
+        database: {
+          status: databaseHealth.healthy ? "healthy" : "unhealthy",
+          details: databaseHealth.details,
         },
         rateLimit: {
           status: "healthy",

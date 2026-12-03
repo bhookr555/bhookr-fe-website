@@ -4,7 +4,7 @@
  * Handles pause/resume, upgrade/downgrade operations.
  */
 
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
 import logger from '@/lib/logger';
 import { calculateUpgradeProration } from './proration';
 // DISABLED: Email notifications disabled
@@ -16,12 +16,13 @@ import { calculateUpgradeProration } from './proration';
 // } from './email/templates/subscription-status';
 import { trackError, ErrorFactory } from './error-tracking';
 import type { PlanType, SubscriptionDuration, DietType, FoodPreference } from '@/types/subscription';
-import type { Timestamp } from 'firebase-admin/firestore';
+
+const subscriptionsCol = collection('app_subscriptions');
 
 /**
- * Helper function to convert Firestore Timestamp to Date
+ * Helper function to read a stored date (ISO string, Date, or old Firestore Timestamp)
  */
-function toDate(value: Date | Timestamp | string | any): Date {
+function toDate(value: Date | string | any): Date {
   if (value instanceof Date) return value;
   if (typeof value === 'string') return new Date(value);
   if (value && typeof value.toDate === 'function') return value.toDate();
@@ -57,24 +58,17 @@ export async function pauseSubscription(
   subscriptionId: string,
   reason?: string
 ): Promise<{ success: boolean; error?: string }> {
-  if (!adminDb) {
-    return { success: false, error: 'Database not available' };
-  }
-  
   try {
     logger.info('[Subscription] Pausing subscription', { subscriptionId, reason });
     
     // Get subscription
-    const subscriptionDoc = await adminDb
-      .collection('subscriptions')
-      .doc(subscriptionId)
-      .get();
+    const subscriptionDoc = await subscriptionsCol.get(subscriptionId);
     
-    if (!subscriptionDoc.exists) {
+    if (!subscriptionDoc) {
       throw ErrorFactory.subscription('Subscription not found', { subscriptionId });
     }
     
-    const subscription = subscriptionDoc.data() as SubscriptionData;
+    const subscription = subscriptionDoc.data as SubscriptionData;
     
     // Validate status
     if (subscription.status !== 'active') {
@@ -85,7 +79,7 @@ export async function pauseSubscription(
     }
     
     // Update subscription
-    await subscriptionDoc.ref.update({
+    await subscriptionsCol.update(subscriptionId, {
       status: 'paused',
       pausedAt: new Date(),
       pauseReason: reason || 'User requested',
@@ -131,24 +125,17 @@ export async function pauseSubscription(
 export async function resumeSubscription(
   subscriptionId: string
 ): Promise<{ success: boolean; error?: string }> {
-  if (!adminDb) {
-    return { success: false, error: 'Database not available' };
-  }
-  
   try {
     logger.info('[Subscription] Resuming subscription', { subscriptionId });
     
     // Get subscription
-    const subscriptionDoc = await adminDb
-      .collection('subscriptions')
-      .doc(subscriptionId)
-      .get();
+    const subscriptionDoc = await subscriptionsCol.get(subscriptionId);
     
-    if (!subscriptionDoc.exists) {
+    if (!subscriptionDoc) {
       throw ErrorFactory.subscription('Subscription not found', { subscriptionId });
     }
     
-    const subscription = subscriptionDoc.data() as SubscriptionData;
+    const subscription = subscriptionDoc.data as SubscriptionData;
     
     // Validate status
     if (subscription.status !== 'paused') {
@@ -174,7 +161,7 @@ export async function resumeSubscription(
     resumeDate.setDate(resumeDate.getDate() + 1);
     
     // Update subscription
-    await subscriptionDoc.ref.update({
+    await subscriptionsCol.update(subscriptionId, {
       status: 'active',
       resumedAt: new Date(),
       nextDeliveryDate: resumeDate,
@@ -232,24 +219,17 @@ export async function upgradeSubscription(
   paymentRequired?: boolean;
   error?: string;
 }> {
-  if (!adminDb) {
-    return { success: false, error: 'Database not available' };
-  }
-  
   try {
     logger.info('[Subscription] Upgrading subscription', { subscriptionId, newPlan });
     
     // Get subscription
-    const subscriptionDoc = await adminDb
-      .collection('subscriptions')
-      .doc(subscriptionId)
-      .get();
+    const subscriptionDoc = await subscriptionsCol.get(subscriptionId);
     
-    if (!subscriptionDoc.exists) {
+    if (!subscriptionDoc) {
       throw ErrorFactory.subscription('Subscription not found', { subscriptionId });
     }
     
-    const subscription = subscriptionDoc.data() as SubscriptionData;
+    const subscription = subscriptionDoc.data as SubscriptionData;
     
     // Validate status
     if (subscription.status !== 'active') {
@@ -281,9 +261,7 @@ export async function upgradeSubscription(
     // If proration amount is positive, payment is required
     if (proration.prorationAmount > 0) {
       // Store pending upgrade for payment processing
-      await adminDb
-        .collection('pending_plan_changes')
-        .add({
+      await collection('pending_plan_changes').add({
           subscriptionId,
           userId: subscription.userId,
           changeType: 'upgrade',
@@ -306,7 +284,7 @@ export async function upgradeSubscription(
     }
     
     // No payment required (or credit available), apply upgrade immediately
-    await subscriptionDoc.ref.update({
+    await subscriptionsCol.update(subscriptionId, {
       planType: newPlan.planType,
       planName: `${newPlan.planType} Plan`,
       'dietSelection.dietType': newPlan.dietType,
@@ -376,24 +354,17 @@ export async function downgradeSubscription(
     foodPreference: FoodPreference;
   }
 ): Promise<{ success: boolean; effectiveDate?: Date; error?: string }> {
-  if (!adminDb) {
-    return { success: false, error: 'Database not available' };
-  }
-  
   try {
     logger.info('[Subscription] Scheduling downgrade', { subscriptionId, newPlan });
     
     // Get subscription
-    const subscriptionDoc = await adminDb
-      .collection('subscriptions')
-      .doc(subscriptionId)
-      .get();
+    const subscriptionDoc = await subscriptionsCol.get(subscriptionId);
     
-    if (!subscriptionDoc.exists) {
+    if (!subscriptionDoc) {
       throw ErrorFactory.subscription('Subscription not found', { subscriptionId });
     }
     
-    const subscription = subscriptionDoc.data() as SubscriptionData;
+    const subscription = subscriptionDoc.data as SubscriptionData;
     
     // Validate status
     if (subscription.status !== 'active') {
@@ -406,7 +377,7 @@ export async function downgradeSubscription(
     const endDate = toDate(subscription.endDate as any);
     
     // Store pending downgrade
-    await subscriptionDoc.ref.update({
+    await subscriptionsCol.update(subscriptionId, {
       pendingPlanChange: {
         type: 'downgrade',
         newPlan,

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { collection, toDate } from "@/lib/db/docstore";
+
+const appSubscriptions = collection("app_subscriptions");
 import logger from "@/lib/logger";
 
 /**
@@ -25,14 +27,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (!adminDb) {
-      logger.error('Firebase Admin not initialized for cron job');
-      return NextResponse.json(
-        { error: "Service unavailable" },
-        { status: 503 }
-      );
-    }
-
     // Calculate cutoff time (2 minutes ago)
     const PENDING_EXPIRY_TIME = 2 * 60 * 1000; // 2 minutes
     const cutoffDate = new Date(Date.now() - PENDING_EXPIRY_TIME);
@@ -42,13 +36,12 @@ export async function GET(request: NextRequest) {
     });
 
     // Find all pending subscriptions older than 30 minutes
-    const subscriptionsRef = adminDb.collection("subscriptions");
-    const stalePendingSnapshot = await subscriptionsRef
+    const stalePending = await appSubscriptions
       .where("status", "==", "pending")
       .where("createdAt", "<", cutoffDate)
       .get();
 
-    if (stalePendingSnapshot.empty) {
+    if (stalePending.length === 0) {
       logger.info('[CRON] No stale pending subscriptions found');
       return NextResponse.json({
         success: true,
@@ -57,31 +50,30 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Batch update to mark as expired
-    const batch = adminDb.batch();
+    // Mark as expired
     const cleanedIds: string[] = [];
 
-    stalePendingSnapshot.docs.forEach((doc) => {
-      const data = doc.data();
-      batch.update(doc.ref, {
-        status: "expired",
-        expiredAt: new Date(),
-        updatedAt: new Date(),
-        expiredReason: "Payment not completed within 2 minutes",
-      });
-      
+    for (const doc of stalePending) {
+      const data = doc.data;
       cleanedIds.push(doc.id);
-      
       logger.info('[CRON] Marking subscription as expired', {
         subscriptionId: doc.id,
         userId: data.userId,
         planName: data.planName,
-        createdAt: data.createdAt?.toDate?.()?.toISOString() || 'unknown',
+        createdAt: toDate(data.createdAt)?.toISOString() || 'unknown',
       });
-    });
+    }
 
-    // Commit the batch
-    await batch.commit();
+    await Promise.all(
+      stalePending.map((doc) =>
+        appSubscriptions.update(doc.id, {
+          status: "expired",
+          expiredAt: new Date(),
+          updatedAt: new Date(),
+          expiredReason: "Payment not completed within 2 minutes",
+        })
+      )
+    );
 
     logger.info('[CRON] Successfully cleaned up stale pending subscriptions', {
       count: cleanedIds.length,

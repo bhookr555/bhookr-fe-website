@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeCrmStaff } from "@/lib/api-auth";
-import { adminDb } from "@/lib/firebase/admin";
+import { collection, nextInvoiceNumber } from "@/lib/db/docstore";
 import logger from "@/lib/logger";
 import { createRazorpayInvoice } from "@/lib/payment/razorpay";
 
@@ -50,60 +50,33 @@ export async function POST(req: NextRequest) {
 
     let invoiceNumberToUse = validatedData.invoiceNumber?.trim() || "";
 
-    // 3. Sequential numbering & Counter sync in Firestore
-    if (adminDb) {
-      if (!invoiceNumberToUse) {
-        const counterRef = adminDb.collection("metadata").doc("invoice_counter");
-        await adminDb.runTransaction(async (transaction) => {
-          const counterDoc = await transaction.get(counterRef);
-          let lastNumber = 570; // Default base sequence
-          if (counterDoc.exists) {
-            const data = counterDoc.data();
-            if (data && typeof data.lastNumber === "number") {
-              lastNumber = data.lastNumber;
-            }
-          }
-          const nextNumber = lastNumber + 1;
-          invoiceNumberToUse = String(nextNumber);
-          transaction.set(counterRef, { lastNumber: nextNumber }, { merge: true });
-        });
-      } else {
-        const customVal = parseInt(invoiceNumberToUse, 10);
-        if (!isNaN(customVal) && String(customVal) === invoiceNumberToUse) {
-          const counterRef = adminDb.collection("metadata").doc("invoice_counter");
-          const counterDoc = await counterRef.get();
-          let lastNumber = 570;
-          if (counterDoc.exists) {
-            const data = counterDoc.data();
-            if (data && typeof data.lastNumber === "number") {
-              lastNumber = data.lastNumber;
-            }
-          }
-          if (customVal > lastNumber) {
-            await counterRef.set({ lastNumber: customVal }, { merge: true });
-          }
-        }
+    // 3. Sequential numbering & counter sync (atomic, in the database)
+    if (!invoiceNumberToUse) {
+      invoiceNumberToUse = String(await nextInvoiceNumber());
+    } else {
+      const customVal = parseInt(invoiceNumberToUse, 10);
+      if (!isNaN(customVal) && String(customVal) === invoiceNumberToUse) {
+        await nextInvoiceNumber(customVal); // raises the counter only if customVal is higher
       }
     }
 
-    // 4. Auto-fill address details from historical Firestore records (orders or subscriptions)
+    // 4. Auto-fill address details from historical records (orders or subscriptions)
     let line1 = "N/A - Meal Subscription Customer";
     const line2 = "";
     let city = "Hyderabad";
     let state = "Telangana";
     let zipcode = "500092";
 
-    if (adminDb) {
+    {
       logger.info("[CRM API] Searching database for customer address details", { email: validatedData.email });
       
       // Look up orders first
-      const ordersSnap = await adminDb.collection("orders")
+      const orderDoc = await collection("app_orders")
         .where("customerEmail", "==", validatedData.email)
-        .limit(1)
-        .get();
+        .first();
 
-      if (!ordersSnap.empty && ordersSnap.docs[0]) {
-        const orderData = ordersSnap.docs[0].data();
+      if (orderDoc) {
+        const orderData = orderDoc.data;
         if (orderData?.deliveryAddress) {
           const addr = orderData.deliveryAddress;
           line1 = addr.address || line1;
@@ -114,13 +87,12 @@ export async function POST(req: NextRequest) {
         }
       } else {
         // Look up subscriptions next
-        const subsSnap = await adminDb.collection("subscriptions")
+        const subDoc = await collection("app_subscriptions")
           .where("email", "==", validatedData.email)
-          .limit(1)
-          .get();
+          .first();
 
-        if (!subsSnap.empty && subsSnap.docs[0]) {
-          const subData = subsSnap.docs[0].data();
+        if (subDoc) {
+          const subData = subDoc.data;
           if (subData?.address) {
             line1 = subData.address;
             const zipMatch = subData.address.match(/\b\d{6}\b/);

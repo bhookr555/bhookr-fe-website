@@ -12,7 +12,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { adminDb } from '@/lib/firebase/admin';
+import { collection } from '@/lib/db/docstore';
+
+const crmPipeline = collection('crm_pipeline');
+const appOrders = collection('app_orders');
 import { updateOrderStatus } from '@/lib/repositories/payment-repository';
 import logger from '@/lib/logger';
 
@@ -134,7 +137,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Auto-reconcile CRM Lead Status to CONVERTED
-      if (leadEmail && adminDb) {
+      if (leadEmail) {
         logger.info('[Webhook] Auto-reconciling CRM lead status to CONVERTED via payment note', {
           leadEmail,
           paymentId: paymentEntity.id,
@@ -142,7 +145,7 @@ export async function POST(request: NextRequest) {
         });
 
         const key = String(leadEmail).toLowerCase().trim();
-        await adminDb.collection("crm_pipeline").doc(key).set({
+        await crmPipeline.set(key, {
           status: "converted",
           updatedAt: new Date().toISOString(),
           updatedBy: "system",
@@ -184,7 +187,7 @@ export async function POST(request: NextRequest) {
       const paymentLinkEntity = payload.payload?.payment_link?.entity;
       const leadEmail = paymentLinkEntity?.notes?.leadEmail;
 
-      if (leadEmail && paymentLinkEntity && adminDb) {
+      if (leadEmail && paymentLinkEntity) {
         logger.info('[Webhook] Auto-reconciling CRM lead status to CONVERTED via payment link paid event', {
           leadEmail,
           paymentLinkId: paymentLinkEntity.id,
@@ -192,7 +195,7 @@ export async function POST(request: NextRequest) {
         });
 
         const key = String(leadEmail).toLowerCase().trim();
-        await adminDb.collection("crm_pipeline").doc(key).set({
+        await crmPipeline.set(key, {
           status: "converted",
           updatedAt: new Date().toISOString(),
           updatedBy: "system",
@@ -209,7 +212,7 @@ export async function POST(request: NextRequest) {
       const invoiceEntity = payload.payload?.invoice?.entity;
       const leadEmail = invoiceEntity?.notes?.leadEmail;
 
-      if (leadEmail && invoiceEntity && adminDb) {
+      if (leadEmail && invoiceEntity) {
         logger.info('[Webhook] Auto-reconciling CRM lead status to CONVERTED via invoice paid event', {
           leadEmail,
           invoiceId: invoiceEntity.id,
@@ -217,7 +220,7 @@ export async function POST(request: NextRequest) {
         });
 
         const key = String(leadEmail).toLowerCase().trim();
-        await adminDb.collection("crm_pipeline").doc(key).set({
+        await crmPipeline.set(key, {
           status: "converted",
           updatedAt: new Date().toISOString(),
           updatedBy: "system",
@@ -238,24 +241,19 @@ export async function POST(request: NextRequest) {
       const paymentId = refundEntity.payment_id;
       
       // Find order by payment ID and update refund status
-      if (adminDb && paymentId) {
-        const ordersSnapshot = await adminDb
-          .collection('orders')
+      if (paymentId) {
+        const orderDoc = await appOrders
           .where('razorpayData.razorpayPaymentId', '==', paymentId)
-          .limit(1)
-          .get();
+          .first();
 
-        if (!ordersSnapshot.empty) {
-          const orderDoc = ordersSnapshot.docs[0];
-          if (orderDoc) {
-            await orderDoc.ref.update({
-              refundStatus: event === 'refund.processed' ? 'completed' : 'processing',
-              refundAmount: refundEntity.amount / 100,
-              refundId: refundEntity.id,
-              refundedAt: new Date(),
-              updatedAt: new Date(),
-            });
-          }
+        if (orderDoc) {
+          await appOrders.update(orderDoc.id, {
+            refundStatus: event === 'refund.processed' ? 'completed' : 'processing',
+            refundAmount: refundEntity.amount / 100,
+            refundId: refundEntity.id,
+            refundedAt: new Date(),
+            updatedAt: new Date(),
+          });
         }
       }
     }

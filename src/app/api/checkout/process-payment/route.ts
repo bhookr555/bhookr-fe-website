@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createOrder } from "@/lib/firebase/firestore";
+import { createOrder } from "@/lib/db/app-data";
 import { rateLimit, getIdentifier, RATE_LIMITS } from "@/lib/rate-limit";
 import { verifyCsrfToken } from "@/lib/csrf";
 import { orderCreateSchema } from "@/lib/validators";

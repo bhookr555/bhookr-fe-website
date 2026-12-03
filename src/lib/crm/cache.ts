@@ -1,12 +1,12 @@
 /**
- * Firestore CRM Cache Service
+ * CRM Cache Service (Supabase table crm_cache, formerly Firestore)
  *
  * WHY THIS EXISTS:
  * The old pattern `let cachedLeads: any = null` used module-level variables.
  * On Vercel (serverless), each request may spin up a fresh container — so
  * the variable is ALWAYS null in production. This is a real zero-cache system.
  *
- * Firestore persists across all serverless instances and container restarts.
+ * The table persists across all serverless instances and container restarts.
  * It is already configured (Firebase Admin SDK is initialized), so zero new
  * infrastructure or env vars are needed.
  *
@@ -20,7 +20,7 @@
  *   If data grows beyond ~1500 rows, consider splitting into sub-collections.
  */
 
-import { adminDb } from "@/lib/firebase/admin";
+import { collection } from "@/lib/db/docstore";
 
 export type CrmCacheKey =
   | "leads"
@@ -47,7 +47,7 @@ export type CrmCacheKey =
   | "subscriptions_v10"
   | "orders_v10";
 
-const COLLECTION = "crm_cache";
+const cacheStore = collection("crm_cache");
 
 export interface CrmCacheDoc<T = unknown> {
   data: T;
@@ -56,18 +56,16 @@ export interface CrmCacheDoc<T = unknown> {
 }
 
 /**
- * Read a cached document from Firestore.
+ * Read a cached document.
  * Returns null if the document does not exist or has null content.
  */
 export async function getCachedData<T = unknown>(
   key: CrmCacheKey
 ): Promise<CrmCacheDoc<T> | null> {
-  if (!adminDb) return null;
-
   try {
-    const doc = await adminDb.collection(COLLECTION).doc(key).get();
-    if (!doc.exists) return null;
-    const docData = doc.data() as CrmCacheDoc<T>;
+    const doc = await cacheStore.get(key);
+    if (!doc) return null;
+    const docData = doc.data as CrmCacheDoc<T>;
     if (!docData || docData.data === null || docData.data === undefined) {
       return null;
     }
@@ -79,20 +77,15 @@ export async function getCachedData<T = unknown>(
 }
 
 /**
- * Write data to the Firestore cache with the current timestamp.
+ * Write data to the cache with the current timestamp.
  */
 export async function setCachedData<T = unknown>(
   key: CrmCacheKey,
   data: T,
   source = "gas"
 ): Promise<void> {
-  if (!adminDb) return;
-
   try {
-    await adminDb
-      .collection(COLLECTION)
-      .doc(key)
-      .set({
+    await cacheStore.set(key, {
         data,
         cachedAt: new Date().toISOString(),
         source,
@@ -103,13 +96,11 @@ export async function setCachedData<T = unknown>(
 }
 
 /**
- * Invalidate (delete) a cached document from Firestore.
+ * Invalidate (delete) a cached document.
  */
 export async function invalidateCache(key: CrmCacheKey): Promise<void> {
-  if (!adminDb) return;
-
   try {
-    await adminDb.collection(COLLECTION).doc(key).delete();
+    await cacheStore.delete(key);
   } catch (err) {
     console.warn(`[crm-cache] Invalidate failed for key "${key}":`, err);
   }

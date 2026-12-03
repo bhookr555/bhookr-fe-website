@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import { adminAuth } from "@/lib/firebase/admin";
 import logger from "@/lib/logger";
 
 import { signCrmRoleToken } from "@/lib/jwt-auth";
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!adminAuth || !adminDb) {
+    if (!adminAuth) {
       return NextResponse.json(
         {
           success: false,

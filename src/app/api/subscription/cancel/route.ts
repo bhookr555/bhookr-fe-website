@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
 import logger from "@/lib/logger";
-import { adminDb } from "@/lib/firebase/admin";
+import { collection, type Doc } from "@/lib/db/docstore";
+
+const appSubscriptions = collection("app_subscriptions");
 import { updateSubscriptionStatus } from "@/lib/google-sheets";
 import { z } from "zod";
 
@@ -33,31 +35,23 @@ export async function POST(request: NextRequest) {
       reason
     });
 
-    if (!adminDb) {
-      throw new Error("Firebase Admin not initialized");
-    }
-
     // Try to find subscription by document ID first
-    let subscriptionRef = adminDb.collection("subscriptions").doc(subscriptionId);
-    let subscriptionDoc: FirebaseFirestore.DocumentSnapshot = await subscriptionRef.get();
+    let subscriptionDoc: Doc | null = await appSubscriptions.get(subscriptionId);
 
     console.log('[CANCEL-SUBSCRIPTION] Document check (by doc ID):', {
       subscriptionId,
-      exists: subscriptionDoc.exists,
+      exists: Boolean(subscriptionDoc),
     });
 
     // If not found by document ID, try to find by custom 'id' field (legacy subscriptions)
-    if (!subscriptionDoc.exists) {
+    if (!subscriptionDoc) {
       console.log('[CANCEL-SUBSCRIPTION] Trying to find by custom id field...');
-      const querySnapshot = await adminDb.collection("subscriptions")
+      subscriptionDoc = await appSubscriptions
         .where("id", "==", subscriptionId)
         .where("userId", "==", user.uid)
-        .limit(1)
-        .get();
+        .first();
       
-      if (!querySnapshot.empty) {
-        subscriptionDoc = querySnapshot.docs[0]!;
-        subscriptionRef = subscriptionDoc.ref;
+      if (subscriptionDoc) {
         console.log('[CANCEL-SUBSCRIPTION] Found by custom id:', {
           docId: subscriptionDoc.id,
           customId: subscriptionId
@@ -67,11 +61,11 @@ export async function POST(request: NextRequest) {
 
     console.log('[CANCEL-SUBSCRIPTION] Final document check:', {
       subscriptionId,
-      exists: subscriptionDoc.exists,
-      data: subscriptionDoc.exists ? subscriptionDoc.data() : null
+      exists: Boolean(subscriptionDoc),
+      data: subscriptionDoc ? subscriptionDoc.data : null
     });
 
-    if (!subscriptionDoc.exists) {
+    if (!subscriptionDoc) {
       logger.warn("Subscription not found", { subscriptionId, userId: user.uid });
       console.error('[CANCEL-SUBSCRIPTION] Subscription document does not exist:', subscriptionId);
       return NextResponse.json(
@@ -80,7 +74,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const subscriptionData = subscriptionDoc.data();
+    const subscriptionData = subscriptionDoc.data;
 
     // Verify ownership
     if (subscriptionData?.userId !== user.uid) {
@@ -104,7 +98,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Update subscription status
-    await subscriptionRef.update({
+    await appSubscriptions.update(subscriptionDoc.id, {
       status: "cancelled",
       cancelledAt: new Date(),
       cancellationReason: reason || "User cancelled",

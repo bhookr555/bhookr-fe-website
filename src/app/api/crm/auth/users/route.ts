@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import { adminAuth } from "@/lib/firebase/admin";
+import { collection } from "@/lib/db/docstore";
+
+const appUsers = collection("app_users");
 import { authorizeCrmStaff } from "@/lib/api-auth";
 import logger from "@/lib/logger";
 
@@ -37,11 +40,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, users, source: "supabase" });
     }
   } catch (sbErr) {
-    logger.warn("Supabase crm_users fetch failed, trying Firebase fallback:", sbErr as Error);
+    logger.warn("Supabase crm_users fetch failed, trying app_users fallback:", sbErr as Error);
   }
 
-  // Fallback to Firebase
-  if (!adminAuth || !adminDb) {
+  // Fallback: staff profiles in app_users (formerly Firestore users)
+  if (!adminAuth) {
     return NextResponse.json({
       success: true,
       users: [
@@ -54,10 +57,10 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const snapshot = await adminDb.collection("users").get();
-    const users = snapshot.docs
+    const docs = await appUsers.all();
+    const users = docs
       .map((doc) => {
-        const data = doc.data();
+        const data = doc.data;
         return {
           id: doc.id,
           email: data.email || "",
@@ -86,8 +89,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: authStatus.error || "Forbidden" }, { status: 403 });
   }
 
-  // If Firebase is not initialized, mock success for local dev
-  if (!adminAuth || !adminDb) {
+  // If Firebase Auth is not initialized, mock success for local dev
+  if (!adminAuth) {
     return NextResponse.json({ success: true, message: "Action simulated (Firebase not configured)" });
   }
 
@@ -115,8 +118,8 @@ export async function POST(req: NextRequest) {
         displayName: name || undefined,
       });
 
-      // Create document in Firestore users collection
-      await adminDb.collection("users").doc(userRecord.uid).set({
+      // Create the staff profile (app_users, keyed by Firebase uid)
+      await appUsers.set(userRecord.uid, {
         email,
         name: name || "",
         role,
@@ -157,8 +160,8 @@ export async function POST(req: NextRequest) {
       // Delete from Firebase Auth
       await adminAuth.deleteUser(userId);
 
-      // Delete Firestore record
-      await adminDb.collection("users").doc(userId).delete();
+      // Delete the staff profile
+      await appUsers.delete(userId);
 
       logger.info(`CRM User deleted: ${userId}`);
       return NextResponse.json({ success: true });
