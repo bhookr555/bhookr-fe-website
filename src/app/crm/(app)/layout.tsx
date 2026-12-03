@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CrmSidebar } from "@/components/crm/sidebar";
 import { CrmTopbar } from "@/components/crm/topbar";
@@ -15,7 +15,9 @@ const SIDEBAR_COLLAPSED_KEY = "bhookr_crm_sidebar_collapsed";
  * - The topbar toggle collapses the sidebar on desktop and opens it as a
  *   drawer on mobile.
  *
- * Role is read synchronously (useMemo) so the shell renders on the first paint.
+ * Role and the collapsed setting live in the browser (cookie / localStorage), so
+ * they are read after mount. The server and the first client render both output
+ * nothing, which keeps hydration consistent; the shell appears right after.
  */
 export default function CrmAppLayout({
   children,
@@ -24,20 +26,21 @@ export default function CrmAppLayout({
 }) {
   const router = useRouter();
 
-  const role = useMemo<CrmRole | null>(() => {
-    if (typeof window === "undefined") return null;
-    return getCurrentRole();
-  }, []);
-
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  // undefined = not read yet (server render and first client render)
+  const [role, setRole] = useState<CrmRole | null | undefined>(undefined);
+  const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const currentRole = getCurrentRole();
+    try {
+      setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
+    } catch {
+      // ignore
+    }
+    setRole(currentRole);
+    if (!currentRole) router.replace("/crm");
+  }, [router]);
 
   const toggleSidebar = useCallback(() => {
     if (window.matchMedia("(min-width: 768px)").matches) {
@@ -55,12 +58,7 @@ export default function CrmAppLayout({
     }
   }, []);
 
-  if (!role) {
-    if (typeof window !== "undefined") {
-      router.replace("/crm");
-    }
-    return null;
-  }
+  if (!role) return null;
 
   return (
     <div className="flex h-screen overflow-hidden bg-crm-cream">
