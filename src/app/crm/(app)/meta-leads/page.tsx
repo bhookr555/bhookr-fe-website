@@ -184,10 +184,6 @@ export default function MetaLeadsPage() {
               Facebook &amp; Instagram ads
             </p>
             <h1 className="mt-1.5 text-2xl text-crm-ink sm:text-[1.75rem]">Meta leads</h1>
-            <p className="mt-1.5 text-xs text-crm-muted">
-              Instant-form leads from Meta ads, with campaign, ad set and ad as UTMs. Kept separate from the Sales Dashboard.
-              {summary?.lastReceivedAt && <> Last lead: {formatDate(summary.lastReceivedAt)}.</>}
-            </p>
           </div>
           <button
             onClick={() => refetch()}
