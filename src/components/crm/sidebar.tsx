@@ -20,6 +20,7 @@ import {
   RotateCw,
   Link2,
   IndianRupee,
+  Megaphone,
   X,
 } from "lucide-react";
 import type { CrmRole } from "@/lib/crm/auth";
@@ -42,6 +43,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { moduleId: "dashboard", label: "Sales Dashboard", href: "/crm/dashboard", icon: LayoutDashboard, built: true },
+  { moduleId: "meta", label: "Meta Leads", href: "/crm/meta-leads", icon: Megaphone, built: true },
   { moduleId: "utm", label: "UTM Sources", href: "/crm/utm", icon: Link2, built: true },
   { moduleId: "pricing", label: "Prices", href: "/crm/pricing", icon: IndianRupee, built: true },
 ];
