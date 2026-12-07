@@ -712,8 +712,30 @@
   100% { background-position: -50% 0; }
 }
 
+/* CRM loading bar: thin indeterminate bar shown over a table while it reloads. */
+.crm-root .crm-loading-bar {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--color-crm-red) 15%, transparent);
+}
+.crm-root .crm-loading-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background-color: var(--color-crm-red);
+  animation: crm-loading-bar 1.1s ease-in-out infinite;
+}
+
+@keyframes crm-loading-bar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .crm-root .crm-shimmer { animation: none; }
+  .crm-root .crm-loading-bar::after { animation: none; width: 100%; opacity: 0.6; }
 }
 
 /* CRM price sheet: the active cell always gets Excel's green border, never the

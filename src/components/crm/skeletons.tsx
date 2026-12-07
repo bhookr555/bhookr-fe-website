@@ -137,6 +137,18 @@ export function PageHeaderSkeleton() {
   );
 }
 
+/**
+ * Thin red bar for a table that is reloading (filter change, refresh, background
+ * refetch). Always takes 2px so the table doesn't shift when it appears.
+ */
+export function LoadingBar({ active, label = "Loading" }: { active: boolean; label?: string }) {
+  return active ? (
+    <div className="crm-loading-bar" role="progressbar" aria-label={label} aria-busy="true" />
+  ) : (
+    <div className="h-[2px]" aria-hidden />
+  );
+}
+
 /** Small inline placeholder, e.g. for a "12 of 340 leads" count while loading. */
 export function InlineTextSkeleton({ width = 120 }: { width?: number }) {
   return <Shimmer className="inline-block h-3 align-middle" style={{ width }} />;
