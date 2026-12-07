@@ -7,6 +7,7 @@ import {
   AlertCircle,
   Copy,
   Database,
+  Eye,
   Facebook,
   Inbox,
   Instagram,
@@ -22,7 +23,7 @@ import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
 import { loadPermissions } from "@/lib/crm/permissions";
 import { useDebounce } from "@/hooks/use-debounce";
 import { TablePagination, DEFAULT_PAGE_SIZE } from "@/components/crm/table-pagination";
-import { TableRowsSkeleton } from "@/components/crm/skeletons";
+import { LoadingBar, Shimmer, TableRowsSkeleton } from "@/components/crm/skeletons";
 import {
   META_LEAD_STATUSES,
   metaStatusMeta,
@@ -84,6 +85,7 @@ export default function MetaLeadsPage() {
   const [form, setForm] = useState("");
   const [campaign, setCampaign] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const { data, isLoading, isFetching, refetch } = useQuery<MetaLeadsListResponse>({
@@ -119,11 +121,14 @@ export default function MetaLeadsPage() {
 
   const changeStatus = async (lead: MetaLeadRow, next: string) => {
     if (next === lead.crm_status) return;
+    setSavingId(lead.id);
     try {
       applyUpdate(await patchLead(lead.id, { crmStatus: next }));
       toast.success(`Marked ${metaStatusMeta(next).label}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -159,9 +164,13 @@ export default function MetaLeadsPage() {
               {s.icon && <s.icon className="h-3.5 w-3.5" aria-hidden />}
               {s.label}
             </p>
-            <p className={`mt-1.5 text-2xl font-semibold tabular-nums ${s.accent && s.value ? "text-crm-red" : "text-crm-ink"}`}>
-              {isLoading ? "…" : (s.value ?? 0)}
-            </p>
+            {isLoading ? (
+              <Shimmer className="mt-2.5 h-7 w-14" />
+            ) : (
+              <p className={`mt-1.5 text-2xl font-semibold tabular-nums ${s.accent && s.value ? "text-crm-red" : "text-crm-ink"}`}>
+                {s.value ?? 0}
+              </p>
+            )}
           </div>
         ))}
       </div>
@@ -261,8 +270,15 @@ export default function MetaLeadsPage() {
         )}
 
         {/* ── Table ────────────────────────────────────────────────────────── */}
-        <div className="crm-scroll overflow-x-auto border-t border-crm-line">
-          <table className="min-w-full border-collapse text-sm">
+        <div className="border-t border-crm-line">
+          <LoadingBar active={isFetching && !isLoading} label="Loading Meta leads" />
+        </div>
+        <div className="crm-scroll overflow-x-auto" aria-busy={isFetching}>
+          <table
+            className={`min-w-full border-collapse text-sm transition-opacity duration-150 ${
+              isFetching && !isLoading ? "opacity-60" : ""
+            }`}
+          >
             <thead>
               <tr className="bg-crm-cream">
                 {["#", "Lead", "Phone", "Platform", "Campaign / UTM", "Form", "Status", "Received"].map((h, i, arr) => (
@@ -298,6 +314,18 @@ export default function MetaLeadsPage() {
                     <Cell>
                       <div className="font-semibold text-crm-ink">{row.name || "Unnamed lead"}</div>
                       <div className="mt-0.5 text-[11px] text-crm-muted">{[row.email, row.city].filter(Boolean).join(" · ") || "—"}</div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenId(row.id);
+                        }}
+                        className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-crm bg-crm-red px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-crm-red-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-crm-red/30"
+                        aria-label={`View detailed lead for ${row.name || "this lead"}`}
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden />
+                        View detailed lead
+                      </button>
                     </Cell>
                     <Cell>
                       <PhoneActions phone={row.phone} />
@@ -318,7 +346,7 @@ export default function MetaLeadsPage() {
                     </Cell>
                     <Cell>
                       <span onClick={(e) => e.stopPropagation()}>
-                        <StatusSelect value={row.crm_status} disabled={!canWrite} onChange={(v) => changeStatus(row, v)} />
+                        <StatusSelect value={row.crm_status} disabled={!canWrite} saving={savingId === row.id} onChange={(v) => changeStatus(row, v)} />
                       </span>
                     </Cell>
                     <Cell className="text-xs tabular-nums text-crm-ink-soft" last>
@@ -348,6 +376,7 @@ export default function MetaLeadsPage() {
           lead={openLead}
           canWrite={canWrite}
           onClose={() => setOpenId(null)}
+          savingStatus={savingId === openLead.id}
           onStatus={(v) => changeStatus(openLead, v)}
           onSaved={applyUpdate}
         />
@@ -400,12 +429,24 @@ function PhoneActions({ phone }: { phone: string | null }) {
   );
 }
 
-function StatusSelect({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange: (v: string) => void }) {
+function StatusSelect({
+  value,
+  disabled,
+  saving,
+  onChange,
+}: {
+  value: string;
+  disabled?: boolean;
+  saving?: boolean;
+  onChange: (v: string) => void;
+}) {
   const meta = metaStatusMeta(value);
   return (
+    <span className="inline-flex items-center gap-2">
     <select
       value={meta.value}
-      disabled={disabled}
+      disabled={disabled || saving}
+      aria-busy={saving}
       onChange={(e) => onChange(e.target.value)}
       aria-label="Lead status"
       className={`h-8 rounded-crm border px-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-crm-ink/10 disabled:cursor-not-allowed disabled:opacity-80 ${meta.tone}`}
@@ -416,18 +457,22 @@ function StatusSelect({ value, disabled, onChange }: { value: string; disabled?:
         </option>
       ))}
     </select>
+      {saving && <LoaderCircle className="h-4 w-4 animate-spin text-crm-muted" aria-label="Saving" />}
+    </span>
   );
 }
 
 function LeadDrawer({
   lead,
   canWrite,
+  savingStatus,
   onClose,
   onStatus,
   onSaved,
 }: {
   lead: MetaLeadRow;
   canWrite: boolean;
+  savingStatus: boolean;
   onClose: () => void;
   onStatus: (v: string) => void;
   onSaved: (u: Partial<MetaLeadRow> & { id: string }) => void;
@@ -480,8 +525,23 @@ function LeadDrawer({
             <Row label="City">{[lead.city, lead.state, lead.pin_code].filter(Boolean).join(", ") || "—"}</Row>
           </Block>
 
+          <Block title={`Lead information (${answers.length})`}>
+            {answers.length === 0 ? (
+              <p className="text-sm text-crm-muted">No answers stored.</p>
+            ) : (
+              answers.map((a) => (
+                <Row key={a.name} label={questionLabel(a.name)}>
+                  {(a.values ?? [])
+                    // Choice answers come as slugs ("weight_loss"); typed contact details stay as entered.
+                    .map((v) => (/mail|phone|whatsapp|name/.test(a.name) ? String(v) : String(v).replace(/_/g, " ")))
+                    .join(", ") || "—"}
+                </Row>
+              ))
+            )}
+          </Block>
+
           <Block title="Follow-up">
-            <Row label="Status"><StatusSelect value={lead.crm_status} disabled={!canWrite} onChange={onStatus} /></Row>
+            <Row label="Status"><StatusSelect value={lead.crm_status} disabled={!canWrite} saving={savingStatus} onChange={onStatus} /></Row>
             <div>
               <textarea
                 value={notes}
@@ -522,18 +582,6 @@ function LeadDrawer({
                   <Copy className="h-3.5 w-3.5" aria-hidden />
                 </button>
               </div>
-            )}
-          </Block>
-
-          <Block title={`All form answers (${answers.length})`}>
-            {answers.length === 0 ? (
-              <p className="text-sm text-crm-muted">No answers stored.</p>
-            ) : (
-              answers.map((a) => (
-                <Row key={a.name} label={questionLabel(a.name)}>
-                  {(a.values ?? []).join(", ") || "—"}
-                </Row>
-              ))
             )}
           </Block>
 

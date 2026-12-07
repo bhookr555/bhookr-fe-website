@@ -29,6 +29,7 @@ import {
   AlertCircle,
   ArrowUpDown,
   ArrowUpRight,
+  Eye,
   BarChart3,
   CalendarDays,
   CalendarRange,
@@ -80,7 +81,7 @@ import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
 import { NoteModal } from "@/components/crm/note-modal";
 import { EarlierFormsPanel } from "@/components/crm/earlier-forms-panel";
 import { type AnnotatedLead } from "@/lib/crm/report-generator";
-import { InlineTextSkeleton, PipelineTableSkeleton } from "@/components/crm/skeletons";
+import { InlineTextSkeleton, LoadingBar, PipelineTableSkeleton } from "@/components/crm/skeletons";
 import {
   useDashboardData,
   usePipelineData,
@@ -1086,13 +1087,20 @@ export function MasterPipeline() {
       </div>
 
       {/* ── Table ──────────────────────────────────────────────────────── */}
-      <div className="crm-scroll overflow-x-auto border-t border-crm-line">
+      <div className="border-t border-crm-line">
+        <LoadingBar active={isRefreshing && !dashLoading} label="Refreshing leads" />
+      </div>
+      <div className="crm-scroll overflow-x-auto" aria-busy={isRefreshing}>
         {dashLoading ? (
           <div className="p-4">
             <PipelineTableSkeleton rows={10} widths={[24, 150, 120, 110, 90, 120, 110, 90]} />
           </div>
         ) : (
-          <table className="min-w-full border-collapse text-sm">
+          <table
+            className={`min-w-full border-collapse text-sm transition-opacity duration-150 ${
+              isRefreshing ? "opacity-60" : ""
+            }`}
+          >
             <thead>
               <tr className="bg-crm-cream">
                 <Th className="w-12">#</Th>
@@ -1242,6 +1250,14 @@ export function MasterPipeline() {
                                 </span>
                               </div>
                             )}
+                            <Link
+                              href={href}
+                              className="inline-flex h-7 items-center gap-1.5 rounded-crm bg-crm-red px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-crm-red-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-crm-red/30"
+                              aria-label={`View detailed lead for ${a.lead.name || "this lead"}`}
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden />
+                              View detailed lead
+                            </Link>
                           </div>
                         </div>
                       </Td>
