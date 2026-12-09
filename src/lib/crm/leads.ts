@@ -37,7 +37,9 @@ export interface LeadRow {
   utmSource?: string;
   utmSubSource?: string;
   foodLove?: string;
-  leadSource?: "website" | "client_form" | "both";
+  leadSource?: "website" | "client_form" | "meta" | "both";
+  /** Meta Lead Ads only: which app the instant form was filled in. */
+  metaPlatform?: "facebook" | "instagram";
 }
 
 export interface LeadsApiResponse {
@@ -177,6 +179,22 @@ export function formatTimestamp(value: string | number | Date | null | undefined
 /**
  * Checks whether a lead originated from Google Form intake or website form.
  */
+/** True for leads from Meta Lead Ads (Facebook / Instagram instant forms). */
+type SourceTagged = Partial<LeadRow> & { allSources?: unknown; utmSource?: string };
+
+export function isMetaLead(lead: SourceTagged | null | undefined): boolean {
+  if (!lead) return false;
+  if (lead.leadSource === "meta") return true;
+  return Array.isArray(lead.allSources) && lead.allSources.includes("Meta Lead");
+}
+
+/** "facebook" | "instagram" for Meta leads, otherwise null. */
+export function metaPlatformOf(lead: SourceTagged | null | undefined): "facebook" | "instagram" | null {
+  if (!lead || !isMetaLead(lead)) return null;
+  const p = String(lead.metaPlatform || lead.utmSource || "").toLowerCase();
+  return p.includes("insta") ? "instagram" : "facebook";
+}
+
 export function isGoogleFormLead(lead: LeadRow | Record<string, any> | null | undefined): boolean {
   if (!lead) return false;
   const l = lead as any;

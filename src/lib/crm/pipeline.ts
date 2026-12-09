@@ -11,14 +11,25 @@
 import type { CrmRole } from "@/lib/crm/auth";
 
 export type PipelineStatus =
-  | "new"
-  | "pending"
   | "follow_up"
-  | "trial_requested"
+  | "new"
   | "hot_prospect"
   | "future_prospect"
   | "converted"
-  | "sale_rejected";
+  | "sale_rejected"
+  | "trial_requested"
+  | "negotiation"
+  | "ready_to_close"
+  | "no_response"
+  | "number_not_exist"
+  | "no_incoming_calls"
+  | "out_of_network"
+  | "temporarily_out_of_service"
+  | "wrong_lead"
+  | "delivery_not_available"
+  | "payment_pending"
+  /** Legacy: shown and counted as "follow_up". Not offered in the dropdowns. */
+  | "pending";
 
 export interface NoteHistoryEntry {
   text: string;
@@ -57,68 +68,81 @@ export interface PipelineStatusMeta {
   value: PipelineStatus;
   label: string;
   shortLabel: string;
+  /** Tailwind classes for the status pill (background + text + border). */
   pill: string;
+  /** Hex colours for the PDF/HTML report. */
+  hex: { fg: string; bg: string };
   description: string;
+  group: "open" | "unreachable" | "closed";
 }
 
+/**
+ * Lead statuses, in the order the team uses them. Shared by the Sales Dashboard
+ * and Meta Leads. Keys of the older statuses are kept (follow_up, hot_prospect,
+ * converted, sale_rejected …) so saved leads keep their status.
+ */
 export const PIPELINE_STATUSES: PipelineStatusMeta[] = [
-  {
-    value: "new",
-    label: "New",
-    shortLabel: "New",
-    pill: "bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
-    description: "Just came in — not yet contacted",
-  },
-  {
-    value: "pending",
-    label: "Pending follow-up",
-    shortLabel: "Pending",
-    pill: "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
-    description: "Lead is pending follow-up or pending decision",
-  },
-  {
-    value: "follow_up",
-    label: "Follow-up pending",
-    shortLabel: "Follow-up",
-    pill: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300",
-    description: "Called but no answer — call back later",
-  },
-  {
-    value: "trial_requested",
-    label: "Trial requested",
-    shortLabel: "Trial",
-    pill: "bg-purple-100 text-purple-800 dark:bg-purple-950/40 dark:text-purple-300",
-    description: "Wants the free 1-month trial",
-  },
-  {
-    value: "hot_prospect",
-    label: "Interested",
-    shortLabel: "Interested",
-    pill: "bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-300",
-    description: "Strong interest — likely to convert",
-  },
-  {
-    value: "future_prospect",
-    label: "Future prospect",
-    shortLabel: "Future",
-    pill: "bg-teal-100 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300",
-    description: "Not now — candidate for later",
-  },
-  {
-    value: "converted",
-    label: "Converted",
-    shortLabel: "Converted",
-    pill: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
-    description: "Paid — became a customer",
-  },
-  {
-    value: "sale_rejected",
-    label: "Sale rejected",
-    shortLabel: "Rejected",
-    pill: "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300",
-    description: "Customer said no / not interested",
-  },
+  { value: "follow_up", label: "Followup pending", shortLabel: "Followup", group: "open",
+    pill: "border-amber-300 bg-amber-200 text-amber-950", hex: { fg: "#78350f", bg: "#fde68a" },
+    description: "Spoke or tried, call again" },
+  { value: "new", label: "New lead", shortLabel: "New", group: "open",
+    pill: "border-sky-200 bg-sky-100 text-sky-800", hex: { fg: "#075985", bg: "#e0f2fe" },
+    description: "Just came in, not contacted yet" },
+  { value: "hot_prospect", label: "Hot prospect", shortLabel: "Hot", group: "open",
+    pill: "border-orange-300 bg-orange-200 text-orange-900", hex: { fg: "#7c2d12", bg: "#fed7aa" },
+    description: "Strong interest, likely to buy" },
+  { value: "future_prospect", label: "Future prospect", shortLabel: "Future", group: "open",
+    pill: "border-purple-200 bg-purple-100 text-purple-800", hex: { fg: "#6b21a8", bg: "#f3e8ff" },
+    description: "Not now, maybe later" },
+  { value: "converted", label: "Sale closed", shortLabel: "Closed", group: "closed",
+    pill: "border-green-200 bg-green-100 text-green-800", hex: { fg: "#166534", bg: "#dcfce7" },
+    description: "Paid, became a customer" },
+  { value: "sale_rejected", label: "Disqualified", shortLabel: "Disqualified", group: "closed",
+    pill: "border-neutral-800 bg-neutral-800 text-white", hex: { fg: "#ffffff", bg: "#262626" },
+    description: "Not a fit or said no" },
+  { value: "trial_requested", label: "Trial requested", shortLabel: "Trial", group: "open",
+    pill: "border-green-700 bg-green-700 text-white", hex: { fg: "#ffffff", bg: "#15803d" },
+    description: "Wants a trial" },
+  { value: "negotiation", label: "Negotiation", shortLabel: "Negotiation", group: "open",
+    pill: "border-purple-800 bg-purple-800 text-white", hex: { fg: "#ffffff", bg: "#6b21a8" },
+    description: "Discussing price or plan" },
+  { value: "ready_to_close", label: "Ready to close", shortLabel: "Ready", group: "open",
+    pill: "border-green-200 bg-green-100 text-green-800", hex: { fg: "#166534", bg: "#dcfce7" },
+    description: "Agreed, about to pay" },
+  { value: "no_response", label: "No response", shortLabel: "No response", group: "unreachable",
+    pill: "border-red-200 bg-red-100 text-red-800", hex: { fg: "#991b1b", bg: "#fee2e2" },
+    description: "Rings but nobody answers" },
+  { value: "number_not_exist", label: "Number doesn't exist", shortLabel: "No such number", group: "unreachable",
+    pill: "border-red-700 bg-red-700 text-white", hex: { fg: "#ffffff", bg: "#b91c1c" },
+    description: "Invalid number" },
+  { value: "no_incoming_calls", label: "No incoming calls", shortLabel: "No incoming", group: "unreachable",
+    pill: "border-red-700 bg-red-700 text-white", hex: { fg: "#ffffff", bg: "#b91c1c" },
+    description: "Number can't receive calls" },
+  { value: "out_of_network", label: "Out of network / switched off", shortLabel: "Switched off", group: "unreachable",
+    pill: "border-red-700 bg-red-700 text-white", hex: { fg: "#ffffff", bg: "#b91c1c" },
+    description: "Out of coverage or phone off" },
+  { value: "temporarily_out_of_service", label: "Temporarily out of service", shortLabel: "Out of service", group: "unreachable",
+    pill: "border-red-700 bg-red-700 text-white", hex: { fg: "#ffffff", bg: "#b91c1c" },
+    description: "Number temporarily out of service" },
+  { value: "wrong_lead", label: "Wrong lead", shortLabel: "Wrong lead", group: "closed",
+    pill: "border-red-700 bg-red-700 text-white", hex: { fg: "#ffffff", bg: "#b91c1c" },
+    description: "Not a real lead / wrong person" },
+  { value: "delivery_not_available", label: "Delivery not available", shortLabel: "No delivery", group: "closed",
+    pill: "border-blue-700 bg-blue-700 text-white", hex: { fg: "#ffffff", bg: "#1d4ed8" },
+    description: "We don't deliver to their area" },
+  { value: "payment_pending", label: "Payment pending", shortLabel: "Payment", group: "open",
+    pill: "border-green-200 bg-green-100 text-green-800", hex: { fg: "#166534", bg: "#dcfce7" },
+    description: "Agreed, waiting for payment" },
 ];
+
+export const PIPELINE_STATUS_VALUES = PIPELINE_STATUSES.map((s) => s.value) as readonly string[];
+
+/** A count per status, all zero (legacy "pending" included so old rows never crash). */
+export function emptyStatusCounts(): Record<PipelineStatus, number> {
+  const out = { pending: 0 } as Record<PipelineStatus, number>;
+  for (const s of PIPELINE_STATUSES) out[s.value] = 0;
+  return out;
+}
 
 export const PLAN_TYPE_OPTIONS = [
   { value: "lite", label: "Lite (1 meal/day)" },
@@ -258,7 +282,8 @@ export function removePipelineEntry(email: string): void {
 }
 
 export function getStatusMeta(status: PipelineStatus): PipelineStatusMeta {
-  return PIPELINE_STATUSES.find((s) => s.value === status) ?? PIPELINE_STATUSES[0]!;
+  const key = status === "pending" ? "follow_up" : status;
+  return PIPELINE_STATUSES.find((s) => s.value === key) ?? PIPELINE_STATUSES.find((s) => s.value === "new")!;
 }
 
 export function cleanPhoneKey(phone?: string | number | null): string {
@@ -270,15 +295,18 @@ export function cleanPhoneKey(phone?: string | number | null): string {
 
 export function normalizeSheetStatus(rawStatus?: string | null): PipelineStatus | null {
   if (!rawStatus) return null;
-  const s = String(rawStatus).trim().toLowerCase().replace(/[-\s]+/g, "_");
-  if (s === "hot" || s === "hot_prospect" || s === "hotprospect" || s === "interested") return "hot_prospect";
-  if (s === "followup" || s === "follow_up" || s === "follow_up_pending") return "follow_up";
-  if (s === "pending") return "pending";
-  if (s === "trial" || s === "trial_requested" || s === "trial_offered") return "trial_requested";
-  if (s === "future" || s === "future_prospect") return "future_prospect";
-  if (s === "converted" || s === "paid" || s === "active") return "converted";
-  if (s === "rejected" || s === "sale_rejected" || s === "lost") return "sale_rejected";
-  if (s === "new" || s === "lead") return "new";
+  const s = String(rawStatus).trim().toLowerCase().replace(/[-\s/']+/g, "_");
+  if (PIPELINE_STATUS_VALUES.includes(s)) return s as PipelineStatus;
+  if (s === "pending" || s === "followup" || s === "follow_up_pending" || s === "followup_pending" || s === "contacted") return "follow_up";
+  if (s === "hot" || s === "hotprospect" || s === "interested") return "hot_prospect";
+  if (s === "trial" || s === "trial_offered" || s === "trail_requested") return "trial_requested";
+  if (s === "future") return "future_prospect";
+  if (s === "converted" || s === "paid" || s === "active" || s === "sale_closed") return "converted";
+  if (s === "rejected" || s === "lost" || s === "disqualified" || s === "not_interested") return "sale_rejected";
+  if (s === "invalid" || s === "wrong") return "wrong_lead";
+  if (s === "number_doesn_t_exist" || s === "number_doesnt_exist") return "number_not_exist";
+  if (s === "out_of_network_switchoff" || s === "switched_off" || s === "switchoff") return "out_of_network";
+  if (s === "new" || s === "lead" || s === "new_lead") return "new";
   return null;
 }
 

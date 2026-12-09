@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     success: true,
     rows: (data ?? []) as DietPriceRow[],
-    canEdit: access.actor.role === "admin",
+    canEdit: access.actor.canEdit,
   });
 }
 

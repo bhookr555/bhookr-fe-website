@@ -3,23 +3,26 @@
  * "Meta Leads" section. Client-safe (no secrets, no server imports).
  * Rows live in the `meta_leads` table, never in `leads`.
  */
+import {
+  PIPELINE_STATUSES,
+  PIPELINE_STATUS_VALUES,
+  normalizeSheetStatus,
+  type PipelineStatus,
+} from "@/lib/crm/pipeline";
 
-export const META_LEAD_STATUSES = [
-  { value: "new", label: "New", tone: "bg-sky-50 text-sky-800 border-sky-200" },
-  { value: "contacted", label: "Contacted", tone: "bg-amber-50 text-amber-800 border-amber-200" },
-  { value: "follow_up", label: "Follow-up", tone: "bg-violet-50 text-violet-800 border-violet-200" },
-  { value: "interested", label: "Interested", tone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  { value: "converted", label: "Converted", tone: "bg-emerald-600 text-white border-emerald-600" },
-  { value: "not_interested", label: "Not interested", tone: "bg-stone-100 text-stone-700 border-stone-200" },
-  { value: "invalid", label: "Invalid / wrong no.", tone: "bg-rose-50 text-rose-800 border-rose-200" },
-] as const;
+/**
+ * Same statuses as the Sales Dashboard (see PIPELINE_STATUSES), so a lead reads
+ * the same on both pages.
+ */
+export const META_LEAD_STATUSES = PIPELINE_STATUSES.map((s) => ({ value: s.value, label: s.label, tone: s.pill }));
 
-export type MetaLeadStatus = (typeof META_LEAD_STATUSES)[number]["value"];
+export type MetaLeadStatus = PipelineStatus;
 
-export const META_LEAD_STATUS_VALUES = META_LEAD_STATUSES.map((s) => s.value) as readonly string[];
+export const META_LEAD_STATUS_VALUES = PIPELINE_STATUS_VALUES;
 
 export function metaStatusMeta(value: string | null | undefined) {
-  return META_LEAD_STATUSES.find((s) => s.value === value) ?? META_LEAD_STATUSES[0];
+  const key = normalizeSheetStatus(value) ?? "new";
+  return META_LEAD_STATUSES.find((s) => s.value === key) ?? META_LEAD_STATUSES.find((s) => s.value === "new")!;
 }
 
 export type MetaPlatform = "facebook" | "instagram";

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CrmSidebar } from "@/components/crm/sidebar";
 import { CrmTopbar } from "@/components/crm/topbar";
+import { ModuleGuard } from "@/components/crm/module-guard";
 import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
 
 const SIDEBAR_COLLAPSED_KEY = "bhookr_crm_sidebar_collapsed";
@@ -77,7 +78,9 @@ export default function CrmAppLayout({
         />
         {/* Full width on every screen with the same side padding as the topbar */}
         <main className="crm-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6">
-          <div className="w-full min-w-0">{children}</div>
+          <div className="w-full min-w-0">
+            <ModuleGuard>{children}</ModuleGuard>
+          </div>
         </main>
       </div>
     </div>

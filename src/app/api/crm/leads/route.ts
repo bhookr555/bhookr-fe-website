@@ -1,5 +1,5 @@
+import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeCrmStaff } from "@/lib/api-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { LeadRow } from "@/lib/crm/leads";
 
@@ -43,13 +43,9 @@ function mapSupabaseLeadToLeadRow(row: Record<string, any>): LeadRow {
 }
 
 export async function GET(req: NextRequest) {
-  const authStatus = await authorizeCrmStaff(req);
-  if (!authStatus.authorized) {
-    return NextResponse.json(
-      { success: false, error: authStatus.error || "Forbidden", rows: [], total: 0 },
-      { status: 403 }
-    );
-  }
+  const access = await requireCrmModule(req, "dashboard", "read");
+  if (access instanceof NextResponse) return access;
+  const authStatus = { authorized: true, role: access.role, email: access.email };
 
   try {
     const { data, error, count } = await supabaseAdmin

@@ -24,8 +24,8 @@ export async function verifyCrmRoleToken(
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
     const role = typeof payload.role === "string" ? payload.role : "";
-    const VALID_ROLES = new Set(["admin", "auditor", "manager", "telecaller"]);
-    if (VALID_ROLES.has(role)) {
+    // Any role key (roles are managed in crm_roles). Access per module is checked against the DB.
+    if (/^[a-z][a-z0-9_]{1,39}$/.test(role)) {
       return {
         role,
         uid: typeof payload.uid === "string" ? payload.uid : undefined,

@@ -1,37 +1,50 @@
 import {
+  Ban,
   BadgeCheck,
   CircleX,
+  Clock,
   Flame,
   Gift,
-  Hourglass,
+  Handshake,
   PhoneCall,
+  PhoneMissed,
+  PhoneOff,
+  Rocket,
   Sparkles,
   Sprout,
+  Truck,
+  UserX,
+  Wallet,
+  WifiOff,
 } from "lucide-react";
-import type { PipelineStatus } from "@/lib/crm/pipeline";
+import { PIPELINE_STATUSES, type PipelineStatus } from "@/lib/crm/pipeline";
 
 type IconType = React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
-/** Lucide icon per pipeline status (replaces the emoji icons in the CRM UI). */
+/** Lucide icon per lead status. */
 export const STATUS_ICON: Record<PipelineStatus, IconType> = {
-  new: Sparkles,
-  pending: Hourglass,
   follow_up: PhoneCall,
-  trial_requested: Gift,
+  pending: PhoneCall,
+  new: Sparkles,
   hot_prospect: Flame,
   future_prospect: Sprout,
   converted: BadgeCheck,
   sale_rejected: CircleX,
+  trial_requested: Gift,
+  negotiation: Handshake,
+  ready_to_close: Rocket,
+  no_response: PhoneMissed,
+  number_not_exist: Ban,
+  no_incoming_calls: PhoneOff,
+  out_of_network: WifiOff,
+  temporarily_out_of_service: Clock,
+  wrong_lead: UserX,
+  delivery_not_available: Truck,
+  payment_pending: Wallet,
 };
 
-/** Status badge colours, using only the CRM palette (cream · ink · red). */
-export const STATUS_TONE: Record<PipelineStatus, string> = {
-  new: "border-crm-red/25 bg-crm-red-soft text-crm-red-deep",
-  pending: "border-crm-line bg-crm-cream-deep text-crm-ink-soft",
-  follow_up: "border-crm-line bg-crm-cream-deep text-crm-ink-soft",
-  trial_requested: "border-crm-red/40 bg-crm-surface text-crm-red-deep",
-  hot_prospect: "border-crm-red bg-crm-red text-white",
-  future_prospect: "border-crm-line-strong bg-crm-surface text-crm-ink-soft",
-  converted: "border-crm-ink bg-crm-ink text-white",
-  sale_rejected: "border-crm-line bg-crm-surface text-crm-muted",
-};
+/** Status pill colours (from PIPELINE_STATUSES, so every status list matches). */
+export const STATUS_TONE = Object.fromEntries([
+  ...PIPELINE_STATUSES.map((s) => [s.value, s.pill]),
+  ["pending", PIPELINE_STATUSES.find((s) => s.value === "follow_up")!.pill],
+]) as Record<PipelineStatus, string>;

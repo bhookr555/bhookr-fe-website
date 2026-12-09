@@ -16,8 +16,7 @@ import {
   Table2,
   X,
 } from "lucide-react";
-import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
-import { loadPermissions } from "@/lib/crm/permissions";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { TablePagination, DEFAULT_PAGE_SIZE } from "@/components/crm/table-pagination";
 import { DIET_TYPES, FOOD_PREFERENCES } from "@/constants/subscription";
 import {
@@ -109,11 +108,8 @@ type GroupOp =
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function PricingPage() {
-  const role = useMemo<CrmRole | null>(() => (typeof window === "undefined" ? null : getCurrentRole()), []);
-  const accessLevel = useMemo(() => {
-    if (!role || typeof window === "undefined") return "none";
-    return loadPermissions()[role]?.pricing ?? "none";
-  }, [role]);
+  const { level } = useCrmAccess();
+  const accessLevel = level("pricing");
 
   const [tab, setTab] = useState<"sheet" | "history">("sheet");
 

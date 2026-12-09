@@ -298,8 +298,9 @@ export async function POST(req: NextRequest) {
       }
 
       // Never reset pipeline statuses back to "lead"
-      const PROTECTED_STATUSES = ["converted", "follow_up", "hot_prospect", "trial_requested", "future_prospect", "pending"];
-      if (!PROTECTED_STATUSES.includes(existingSessionLead.status)) {
+      // Any status a telecaller has set (everything except new / lead) is protected.
+      const currentStatus = String(existingSessionLead.status || "lead");
+      if (currentStatus === "lead" || currentStatus === "new") {
         if (body.status && body.status !== "lead") {
           updatePayload.status = body.status;
         }

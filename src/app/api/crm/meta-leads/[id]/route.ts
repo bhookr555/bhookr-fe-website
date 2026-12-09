@@ -1,5 +1,5 @@
+import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeCrmStaff } from "@/lib/api-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { META_LEAD_STATUS_VALUES } from "@/lib/crm/meta-leads";
 
@@ -7,16 +7,12 @@ export const dynamic = "force-dynamic";
 
 /**
  * PATCH /api/crm/meta-leads/:id   { crmStatus?, crmNotes? }
- * The sales team's status and notes for one Meta lead. Auditors are read-only.
+ * The sales team's status and notes for one Meta lead. Needs "View & update" on Meta Leads.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await authorizeCrmStaff(req);
-  if (!auth.authorized) {
-    return NextResponse.json({ success: false, error: auth.error || "Forbidden" }, { status: 403 });
-  }
-  if (auth.role === "auditor") {
-    return NextResponse.json({ success: false, error: "Auditors have read-only access" }, { status: 403 });
-  }
+  const access = await requireCrmModule(req, "meta", "write");
+  if (access instanceof NextResponse) return access;
+  const auth = { authorized: true, role: access.role, email: access.email };
 
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) {

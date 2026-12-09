@@ -1,5 +1,14 @@
 import { type LeadRow, formatTimestamp, humanize, isGoogleFormLead } from "@/lib/crm/leads";
-import { PIPELINE_STATUSES, type PipelineStatus } from "@/lib/crm/pipeline";
+import { PIPELINE_STATUSES, emptyStatusCounts, type PipelineStatus } from "@/lib/crm/pipeline";
+
+/** True for dark background colours (white text), so the report can tint them. */
+function isDarkHex(hex: string): boolean {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return false;
+  const n = parseInt(m[1]!, 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+}
 
 export interface AnnotatedLead {
   lead: LeadRow;
@@ -42,16 +51,7 @@ export function calculateReportMetrics(
   let websiteLeadsCount = 0;
   let clientFormLeadsCount = 0;
 
-  const statusCounts: Record<PipelineStatus, number> = {
-    new: 0,
-    pending: 0,
-    follow_up: 0,
-    trial_requested: 0,
-    hot_prospect: 0,
-    future_prospect: 0,
-    converted: 0,
-    sale_rejected: 0,
-  };
+  const statusCounts: Record<PipelineStatus, number> = emptyStatusCounts();
 
   const untouchedLeads: AnnotatedLead[] = [];
 
@@ -83,16 +83,7 @@ export function calculateReportMetrics(
   const convertedCount = statusCounts.converted || 0;
   const conversionRatePct = totalLeads > 0 ? (convertedCount / totalLeads) * 100 : 0;
 
-  const statusPcts: Record<PipelineStatus, number> = {
-    new: 0,
-    pending: 0,
-    follow_up: 0,
-    trial_requested: 0,
-    hot_prospect: 0,
-    future_prospect: 0,
-    converted: 0,
-    sale_rejected: 0,
-  };
+  const statusPcts: Record<PipelineStatus, number> = emptyStatusCounts();
 
   for (const s of PIPELINE_STATUSES) {
     statusPcts[s.value] = totalLeads > 0 ? (statusCounts[s.value] / totalLeads) * 100 : 0;
@@ -155,15 +146,17 @@ export function generateReportHtml(metrics: ReportSummaryMetrics, staffRole = "A
   const webStroke = (websiteLeadsPct / 100) * circumference;
   const formStroke = (clientFormLeadsPct / 100) * circumference;
 
+  // Every status the team uses, "New lead" last (shown as untouched).
   const statusList = [
-    { key: "pending", label: "Pending", count: statusCounts.pending, color: "#f59e0b", bg: "#fef3c7" },
-    { key: "follow_up", label: "Follow-up", count: statusCounts.follow_up, color: "#4f46e5", bg: "#e0e7ff" },
-    { key: "trial_requested", label: "Trial Requested", count: statusCounts.trial_requested, color: "#9333ea", bg: "#f3e8ff" },
-    { key: "hot_prospect", label: "Hot Prospect", count: statusCounts.hot_prospect, color: "#ea580c", bg: "#ffedd5" },
-    { key: "future_prospect", label: "Future Prospect", count: statusCounts.future_prospect, color: "#0d9488", bg: "#ccfbf1" },
-    { key: "converted", label: "Converted", count: statusCounts.converted, color: "#16a34a", bg: "#dcfce7" },
-    { key: "sale_rejected", label: "Rejected", count: statusCounts.sale_rejected, color: "#dc2626", bg: "#fee2e2" },
-    { key: "new", label: "Untouched (New)", count: statusCounts.new, color: "#0284c7", bg: "#e0f2fe" },
+    ...PIPELINE_STATUSES.filter((s) => s.value !== "new").map((s) => ({
+      key: s.value,
+      label: s.label,
+      count: statusCounts[s.value],
+      // Bar colour: the strong colour of the pill; track: its light tint.
+      color: isDarkHex(s.hex.bg) ? s.hex.bg : s.hex.fg,
+      bg: isDarkHex(s.hex.bg) ? `${s.hex.bg}22` : s.hex.bg,
+    })),
+    { key: "new", label: "Untouched (New lead)", count: statusCounts.new, color: "#0284c7", bg: "#e0f2fe" },
   ];
 
   const statusProgressBarsHtml = statusList

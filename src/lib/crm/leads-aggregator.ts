@@ -87,6 +87,7 @@ export function mergeLeadRows(primary: LeadRow, secondary: LeadRow): LeadRow {
     "checkoutVisited",
     "utmSource",
     "utmSubSource",
+    "metaPlatform",
     "foodLove",
   ];
 
@@ -142,6 +143,7 @@ export function extractLeadName(lead: Record<string, any>): string {
 const SOURCE_LABEL: Record<string, string> = {
   website: "Website Lead",
   client_form: "Client Form",
+  meta: "Meta Lead",
   both: "Website + Client Form",
 };
 
@@ -222,6 +224,7 @@ function cleanSource(src: string | undefined): string {
   const s = String(src).toLowerCase();
   if (s.startsWith("website")) return "website";
   if (s.startsWith("client")) return "client_form";
+  if (s.startsWith("meta")) return "meta";
   return s;
 }
 
@@ -269,7 +272,8 @@ export function countDistinctVisits(submissions: MergedLeadRow[]): number {
 
 export function deduplicateAndMergeLeads(
   websiteLeads: LeadRow[] = [],
-  clientFormLeads: LeadRow[] = []
+  clientFormLeads: LeadRow[] = [],
+  metaLeads: LeadRow[] = []
 ): MergedLeadRow[] {
   const normalizedWeb: MergedLeadRow[] = websiteLeads.map((r) => {
     const raw = sanitizeLeadRow(r as Record<string, any>);
@@ -315,7 +319,26 @@ export function deduplicateAndMergeLeads(
     } as MergedLeadRow;
   });
 
-  const allRaw: MergedLeadRow[] = [...normalizedWeb, ...normalizedClient];
+  // Facebook / Instagram Lead Ads (meta_leads). Same person on another source → one lead.
+  const normalizedMeta: MergedLeadRow[] = metaLeads.map((r) => {
+    const raw = sanitizeLeadRow({ ...r });
+    return {
+      ...raw,
+      id: raw.id || r.id,
+      name: extractLeadName(raw) || raw.name || "Meta lead",
+      timestamp: extractLeadTimestamp(raw) || raw.timestamp || "",
+      leadSource: "meta",
+      allSources: ["Meta Lead"],
+      metaPlatform: r.metaPlatform,
+      isRepeat: false,
+      firstLeadId: null,
+      formStatus: "completed",
+      lastStepCompleted: 9,
+      totalSteps: 9,
+    } as MergedLeadRow;
+  });
+
+  const allRaw: MergedLeadRow[] = [...normalizedWeb, ...normalizedClient, ...normalizedMeta];
   const n = allRaw.length;
   if (n === 0) return [];
 
@@ -486,12 +509,18 @@ export function deduplicateAndMergeLeads(
           sub.allSources.forEach((s) => sources.add(s));
         } else if (sub.leadSource === "client_form") {
           sources.add("Google Form Lead");
+        } else if (sub.leadSource === "meta") {
+          sources.add("Meta Lead");
         } else {
           sources.add("Website Lead");
         }
       }
       merged.allSources = Array.from(sources);
-      if (sources.has("Website Lead") && sources.has("Google Form Lead")) {
+      const metaSub = cycle.find((c) => c.metaPlatform);
+      if (metaSub) merged.metaPlatform = metaSub.metaPlatform;
+      if (sources.has("Meta Lead") && sources.size === 1) {
+        merged.leadSource = "meta";
+      } else if (sources.has("Website Lead") && sources.has("Google Form Lead")) {
         merged.leadSource = "both";
       } else if (sources.has("Google Form Lead")) {
         merged.leadSource = "client_form";
@@ -521,14 +550,15 @@ interface MergedLeadsCacheStore {
 
 let memoryMergedLeadsCache: MergedLeadsCacheStore | null = null;
 
-function computeLeadsFingerprint(web: LeadRow[], client: LeadRow[]): string {
+function computeLeadsFingerprint(web: LeadRow[], client: LeadRow[], meta: LeadRow[] = []): string {
   const webLen = web.length;
   const clientLen = client.length;
   const webFirst = webLen > 0 ? `${web[0]?.email || ""}:${web[0]?.phoneNumber || ""}:${web[0]?.timestamp || ""}` : "";
   const webLast = webLen > 0 ? `${web[webLen - 1]?.email || ""}:${web[webLen - 1]?.phoneNumber || ""}:${web[webLen - 1]?.timestamp || ""}` : "";
   const clientFirst = clientLen > 0 ? `${client[0]?.email || ""}:${client[0]?.phoneNumber || ""}:${client[0]?.timestamp || ""}` : "";
   const clientLast = clientLen > 0 ? `${client[clientLen - 1]?.email || ""}:${client[clientLen - 1]?.phoneNumber || ""}:${client[clientLen - 1]?.timestamp || ""}` : "";
-  return `w${webLen}_${webFirst}_${webLast}_c${clientLen}_${clientFirst}_${clientLast}`;
+  const metaFirst = meta.length > 0 ? `${meta[0]?.phoneNumber || ""}:${meta[0]?.timestamp || ""}` : "";
+  return `w${webLen}_${webFirst}_${webLast}_c${clientLen}_${clientFirst}_${clientLast}_m${meta.length}_${metaFirst}`;
 }
 
 /**
@@ -537,9 +567,10 @@ function computeLeadsFingerprint(web: LeadRow[], client: LeadRow[]): string {
  */
 export function getMergedLeadsCached(
   websiteLeads: LeadRow[] = [],
-  clientFormLeads: LeadRow[] = []
+  clientFormLeads: LeadRow[] = [],
+  metaLeads: LeadRow[] = []
 ): MergedLeadRow[] {
-  const fp = computeLeadsFingerprint(websiteLeads, clientFormLeads);
+  const fp = computeLeadsFingerprint(websiteLeads, clientFormLeads, metaLeads);
   const now = Date.now();
 
   if (
@@ -550,7 +581,7 @@ export function getMergedLeadsCached(
     return memoryMergedLeadsCache.data;
   }
 
-  const result = deduplicateAndMergeLeads(websiteLeads, clientFormLeads);
+  const result = deduplicateAndMergeLeads(websiteLeads, clientFormLeads, metaLeads);
   memoryMergedLeadsCache = {
     fingerprint: fp,
     timestamp: now,

@@ -17,8 +17,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
-import { loadPermissions } from "@/lib/crm/permissions";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useDebounce } from "@/hooks/use-debounce";
 import { TablePagination, DEFAULT_PAGE_SIZE } from "@/components/crm/table-pagination";
 import {
@@ -63,15 +62,9 @@ async function copyText(text: string, label = "Link copied") {
 }
 
 export default function UtmSourcesPage() {
-  const role = useMemo<CrmRole | null>(() => {
-    if (typeof window === "undefined") return null;
-    return getCurrentRole();
-  }, []);
-  const accessLevel = useMemo(() => {
-    if (!role || typeof window === "undefined") return "none";
-    return loadPermissions()[role]?.utm ?? "none";
-  }, [role]);
-  const canCreate = accessLevel === "write" && role !== "auditor";
+  const { level } = useCrmAccess();
+  const accessLevel = level("utm");
+  const canCreate = accessLevel === "write";
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
