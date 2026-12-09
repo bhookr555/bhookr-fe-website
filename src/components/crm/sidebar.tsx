@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -21,20 +21,17 @@ import {
   Link2,
   IndianRupee,
   Megaphone,
+  UserCog,
   X,
 } from "lucide-react";
 import type { CrmRole } from "@/lib/crm/auth";
 import { BrandMark } from "@/components/crm/brand-mark";
-import {
-  type CrmModule,
-  type PermissionMatrix,
-  DEFAULT_PERMISSIONS,
-  PERMISSIONS_CHANGED_EVENT,
-  loadPermissions,
-} from "@/lib/crm/permissions";
+import type { CrmModule } from "@/lib/crm/permissions";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 
 interface NavItem {
-  moduleId: CrmModule;
+  /** "people" = People management, super admin only. */
+  moduleId: CrmModule | "people";
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -46,10 +43,12 @@ const NAV_ITEMS: NavItem[] = [
   { moduleId: "meta", label: "Meta Leads", href: "/crm/meta-leads", icon: Megaphone, built: true },
   { moduleId: "utm", label: "UTM Sources", href: "/crm/utm", icon: Link2, built: true },
   { moduleId: "pricing", label: "Prices", href: "/crm/pricing", icon: IndianRupee, built: true },
+  { moduleId: "people", label: "People", href: "/crm/people", icon: UserCog, built: true },
 ];
 
 interface CrmSidebarProps {
-  role: CrmRole;
+  /** Kept for callers; visibility comes from the database permissions (useCrmAccess). */
+  role?: CrmRole;
   /** Desktop: icon-only rail when true */
   collapsed?: boolean;
   /** Mobile: drawer visibility */
@@ -58,20 +57,12 @@ interface CrmSidebarProps {
 }
 
 export function CrmSidebar({
-  role,
   collapsed = false,
   mobileOpen = false,
   onCloseMobile,
 }: CrmSidebarProps) {
   const pathname = usePathname();
-  const [permissions, setPermissions] = useState<PermissionMatrix>(DEFAULT_PERMISSIONS);
-
-  useEffect(() => {
-    setPermissions(loadPermissions());
-    const handler = () => setPermissions(loadPermissions());
-    window.addEventListener(PERMISSIONS_CHANGED_EVENT, handler);
-    return () => window.removeEventListener(PERMISSIONS_CHANGED_EVENT, handler);
-  }, []);
+  const { access, isSuperAdmin, level } = useCrmAccess();
 
   // Esc closes the mobile drawer
   useEffect(() => {
@@ -83,9 +74,10 @@ export function CrmSidebar({
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileOpen, onCloseMobile]);
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => permissions[role][item.moduleId] !== "none"
-  );
+  // Until permissions load, show nothing rather than links the person may not be allowed to open.
+  const visibleItems = !access
+    ? []
+    : NAV_ITEMS.filter((item) => (item.moduleId === "people" ? isSuperAdmin : level(item.moduleId) !== "none"));
 
   // On mobile the drawer always shows full labels.
   const rail = collapsed && !mobileOpen;
@@ -133,8 +125,7 @@ export function CrmSidebar({
           <ul className="space-y-1">
             {visibleItems.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const level = permissions[role][item.moduleId];
-              const isReadOnly = level === "read";
+              const isReadOnly = item.moduleId !== "people" && level(item.moduleId) === "read";
               const Icon = item.icon;
 
               const baseClasses = `group relative flex items-center gap-2 rounded-crm py-2.5 text-sm font-medium transition-colors ${

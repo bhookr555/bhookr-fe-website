@@ -1,5 +1,5 @@
+import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeCrmStaff } from "@/lib/api-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { META_LEAD_STATUS_VALUES, type MetaLeadsSummary } from "@/lib/crm/meta-leads";
 
@@ -30,10 +30,9 @@ function istMidnightIso(): string {
  * Facebook / Instagram Lead Ads leads (table meta_leads) with summary stats.
  */
 export async function GET(req: NextRequest) {
-  const auth = await authorizeCrmStaff(req);
-  if (!auth.authorized) {
-    return NextResponse.json({ success: false, error: auth.error || "Forbidden" }, { status: 403 });
-  }
+  const access = await requireCrmModule(req, "meta", "read");
+  if (access instanceof NextResponse) return access;
+  const auth = { authorized: true, role: access.role, email: access.email };
 
   const p = new URL(req.url).searchParams;
   const page = Math.max(1, parseInt(p.get("page") || "1", 10) || 1);

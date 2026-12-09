@@ -1,5 +1,7 @@
 "use client";
 
+import { StatusPicker } from "@/components/crm/status-picker";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -177,6 +179,9 @@ export default function CrmLeadsPage() {
     if (typeof window === "undefined") return null;
     return (require("@/lib/crm/auth") as typeof import("@/lib/crm/auth")).getCurrentRole();
   }, []);
+  // Sales Dashboard permission from People (View = read-only, View & update = can change).
+  const { canEdit: canEditModule } = useCrmAccess();
+  const readOnly = !canEditModule("dashboard");
 
   const {
     data: dashData,
@@ -209,7 +214,10 @@ export default function CrmLeadsPage() {
     const clientFormRows: LeadRow[] = Array.isArray(dashData.clientForm?.rows)
       ? dashData.clientForm.rows.map((r: LeadRow) => ({ ...r, leadSource: "client_form" }))
       : [];
-    return getMergedLeadsCached(websiteRows, clientFormRows);
+    const metaRows: LeadRow[] = Array.isArray(dashData.metaAds?.rows)
+      ? dashData.metaAds.rows.map((r: LeadRow) => ({ ...r, leadSource: "meta" }))
+      : [];
+    return getMergedLeadsCached(websiteRows, clientFormRows, metaRows);
   }, [dashData]);
 
   const subs = useMemo<SubscriptionRow[]>(() => {
@@ -253,8 +261,8 @@ export default function CrmLeadsPage() {
     leadId?: string
   ) => {
     if (!role) return;
-    if (role === "auditor") {
-      toast.error("Auditor has read-only access. Changes are not permitted.");
+    if (readOnly) {
+      toast.error("You have view-only access to the Sales Dashboard.");
       return;
     }
     const emailKey = String(email ?? "").toLowerCase().trim();
@@ -604,28 +612,16 @@ export default function CrmLeadsPage() {
                               via Razorpay
                             </div>
                           ) : (
-                            role && role !== "auditor" && (
-                              <select
-                                value={status}
-                                onClick={(e) => e.stopPropagation()}
-                                onChange={(e) => {
-                                  e.stopPropagation();
-                                  handleStatusChange(
-                                    emailKey,
-                                    String(row.name ?? ""),
-                                    e.target.value as PipelineStatus,
-                                    row.phoneNumber,
-                                    row.id
-                                  );
-                                }}
-                                className="mt-0.5 rounded border border-crm-line bg-crm-surface px-1.5 py-0.5 text-[11px]"
-                              >
-                                {PIPELINE_STATUSES.map((s) => (
-                                  <option key={s.value} value={s.value}>
-                                    {s.shortLabel}
-                                  </option>
-                                ))}
-                              </select>
+                            role && !readOnly && (
+                              <div className="mt-0.5">
+                                <StatusPicker
+                                  value={status}
+                                  ariaLabel={`Status for ${row.name || emailKey}`}
+                                  onChange={(next) =>
+                                    handleStatusChange(emailKey, String(row.name ?? ""), next, row.phoneNumber, row.id)
+                                  }
+                                />
+                              </div>
                             )
                           )}
                         </div>

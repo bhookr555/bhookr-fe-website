@@ -1,9 +1,10 @@
+import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeCrmStaff } from "@/lib/api-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { LeadRow } from "@/lib/crm/leads";
 import type { SubscriptionRow } from "@/lib/crm/subscriptions";
 import type { OrderRow } from "@/lib/crm/orders";
+import type { MetaLeadRow } from "@/lib/crm/meta-leads";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,46 @@ function mapSupabaseLead(row: Record<string, any>, source: "website" | "client_f
     utmSubSource: row.utm_sub_source || "",
     foodLove: row.food_love || "",
     leadSource: source,
+  };
+}
+
+/** A row of meta_leads (Facebook / Instagram instant form) as a pipeline lead. */
+function mapMetaLead(row: MetaLeadRow): LeadRow {
+  const platform: "facebook" | "instagram" = row.platform === "instagram" ? "instagram" : "facebook";
+  return {
+    id: row.id,
+    timestamp: row.meta_created_at || row.created_at,
+    name: row.name || "Meta lead",
+    email: row.email || "",
+    phoneNumber: row.phone || "",
+    age: row.age ?? "",
+    gender: row.gender || "",
+    height: "",
+    weight: "",
+    goal: row.goal || "",
+    diet: row.diet || "",
+    foodPreference: row.food_preference || "",
+    physicalState: "",
+    subscriptionType: row.subscription_type || "",
+    plan: row.plan || "",
+    subscriptionStartDate: "",
+    status: "lead",
+    // An instant form is submitted in one go.
+    lastStepCompleted: 9,
+    totalSteps: 9,
+    formStatus: "completed",
+    isRepeat: false,
+    firstLeadId: null,
+    address: row.address || "",
+    city: row.city || "",
+    state: row.state || "",
+    pinCode: row.pin_code || "",
+    checkoutVisited: false,
+    utmSource: row.utm_source || platform,
+    utmSubSource: row.utm_campaign || "",
+    foodLove: "",
+    leadSource: "meta",
+    metaPlatform: platform,
   };
 }
 
@@ -120,7 +161,7 @@ const MAX_SERVER_PAGES = 50; // safety cap: 50k rows per table
  * and concatenates them, newest first.
  */
 async function fetchAllRows(
-  table: "leads" | "subscriptions" | "orders"
+  table: "leads" | "subscriptions" | "orders" | "meta_leads"
 ): Promise<{ data: Record<string, unknown>[]; error: { message: string } | null }> {
   const all: Record<string, unknown>[] = [];
   for (let page = 0; page < MAX_SERVER_PAGES; page++) {
@@ -141,22 +182,19 @@ async function fetchAllRows(
 }
 
 export async function GET(req: NextRequest) {
-  const authStatus = await authorizeCrmStaff(req);
-  if (!authStatus.authorized) {
-    return NextResponse.json(
-      { success: false, error: authStatus.error || "Forbidden" },
-      { status: 403 }
-    );
-  }
+  const access = await requireCrmModule(req, "dashboard", "read");
+  if (access instanceof NextResponse) return access;
+  const authStatus = { authorized: true, role: access.role, email: access.email };
 
   try {
     // Execute queries in parallel in Supabase PostgreSQL.
     // Each table is read page by page so results are never cut off at the
     // PostgREST max-rows limit (1000 by default).
-    const [leadsRes, subsRes, ordersRes] = await Promise.all([
+    const [leadsRes, subsRes, ordersRes, metaRes] = await Promise.all([
       fetchAllRows("leads"),
       fetchAllRows("subscriptions"),
       fetchAllRows("orders"),
+      fetchAllRows("meta_leads"),
     ]);
 
     const allLeads = leadsRes.data || [];
@@ -166,6 +204,10 @@ export async function GET(req: NextRequest) {
     const clientRows: LeadRow[] = allLeads
       .filter((r) => r.lead_source === "client_form")
       .map((r) => mapSupabaseLead(r, "client_form"));
+    // Only leads whose answers were fetched from Meta (sync_status = processed).
+    const metaRows: LeadRow[] = (metaRes.data || [])
+      .filter((r) => r.sync_status === "processed")
+      .map((r) => mapMetaLead(r as unknown as MetaLeadRow));
     const subRows: SubscriptionRow[] = (subsRes.data || []).map(mapSupabaseSubscription);
     const ordRows: OrderRow[] = (ordersRes.data || []).map(mapSupabaseOrder);
 
@@ -181,6 +223,11 @@ export async function GET(req: NextRequest) {
           success: !leadsRes.error,
           rows: clientRows,
           total: clientRows.length,
+        },
+        metaAds: {
+          success: !metaRes.error,
+          rows: metaRows,
+          total: metaRows.length,
         },
         subscriptions: {
           success: !subsRes.error,

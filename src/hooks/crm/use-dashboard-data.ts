@@ -47,6 +47,8 @@ export interface DashboardResponse {
   success: boolean;
   leads: GasDataSlice<LeadRow>;
   clientForm: GasDataSlice<LeadRow>;
+  /** Facebook / Instagram Lead Ads (table meta_leads). Optional for older cached payloads. */
+  metaAds?: GasDataSlice<LeadRow>;
   subscriptions: GasDataSlice<SubscriptionRow>;
   orders: GasDataSlice<OrderRow>;
   meta: {

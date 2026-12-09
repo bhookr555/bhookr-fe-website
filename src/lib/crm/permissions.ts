@@ -1,175 +1,123 @@
 /**
- * CRM permissions — prototype storage layer.
- * Persists per-role module access in localStorage so the Admin can change
- * who sees what without a backend. Will move to Firestore in Phase 2.
+ * CRM permissions: shared definitions (client-safe).
+ *
+ * Roles and their per-module permissions live in Supabase (`crm_roles`) and
+ * are managed by the super admin in the CRM "People" module. The browser gets
+ * the signed-in user's permissions from GET /api/crm/me (see useCrmAccess);
+ * APIs check them server-side (see access-server.ts).
  */
-
-import type { CrmRole } from "@/lib/crm/auth";
 
 export type PermissionLevel = "none" | "read" | "write";
 
-export type CrmModule =
-  | "dashboard"
-  | "leads"
-  | "customers"
-  | "renewals"
-  | "subscriptions"
-  | "orders"
-  | "locations"
-  | "whatsapp"
-  | "billing"
-  | "inventory"
-  | "analytics"
-  | "settings"
-  | "report"
-  | "utm"
-  | "meta"
-  | "pricing";
+/** Modules that can be granted. Matches the sidebar (People is super-admin only). */
+export type CrmModule = "dashboard" | "meta" | "utm" | "pricing";
 
 export interface ModuleMeta {
   id: CrmModule;
   label: string;
+  href: string;
+  /** Other routes that belong to this module (e.g. lead details under the dashboard). */
+  extraPaths?: string[];
 }
 
 export const CRM_MODULES: ModuleMeta[] = [
-  { id: "dashboard", label: "Sales Dashboard" },
-  { id: "customers", label: "Active Customers" },
-  { id: "renewals", label: "Renewals" },
-  { id: "subscriptions", label: "Subscriptions" },
-  { id: "orders", label: "Orders" },
-  { id: "locations", label: "Locations" },
-  { id: "whatsapp", label: "WhatsApp" },
-  { id: "billing", label: "Billing" },
-  { id: "inventory", label: "Inventory" },
-  { id: "analytics", label: "Analytics" },
-  { id: "settings", label: "Settings" },
-  { id: "report", label: "Project Report" },
-  { id: "utm", label: "UTM Sources" },
-  { id: "meta", label: "Meta Leads" },
-  { id: "pricing", label: "Prices" },
+  { id: "dashboard", label: "Sales Dashboard", href: "/crm/dashboard", extraPaths: ["/crm/leads"] },
+  { id: "meta", label: "Meta Leads", href: "/crm/meta-leads" },
+  { id: "utm", label: "UTM Sources", href: "/crm/utm" },
+  { id: "pricing", label: "Prices", href: "/crm/pricing" },
 ];
 
-export type PermissionMatrix = Record<CrmRole, Record<CrmModule, PermissionLevel>>;
+export const CRM_MODULE_IDS = CRM_MODULES.map((m) => m.id);
 
-const STORAGE_KEY = "bhookr_crm_permissions_v1";
-export const PERMISSIONS_CHANGED_EVENT = "bhookr-crm:permissions-changed";
+export type PermissionMap = Record<CrmModule, PermissionLevel>;
 
-// Default starting point. Admin can edit any of these freely.
-export const DEFAULT_PERMISSIONS: PermissionMatrix = {
-  admin: {
-    dashboard: "write",
-    leads: "write",
-    customers: "write",
-    renewals: "write",
-    subscriptions: "write",
-    orders: "write",
-    locations: "write",
-    whatsapp: "write",
-    billing: "write",
-    inventory: "write",
-    analytics: "write",
-    settings: "write",
-    report: "write",
-    utm: "write",
-    meta: "write",
-    pricing: "write",
-  },
-  auditor: {
-    dashboard: "read",
-    leads: "read",
-    customers: "read",
-    renewals: "read",
-    subscriptions: "read",
-    orders: "read",
-    locations: "read",
-    whatsapp: "read",
-    billing: "read",
-    inventory: "read",
-    analytics: "read",
-    settings: "read",
-    report: "read",
-    utm: "read",
-    meta: "read",
-    pricing: "read",
-  },
-  manager: {
-    dashboard: "read",
-    leads: "write",
-    customers: "write",
-    renewals: "write",
-    subscriptions: "write",
-    orders: "write",
-    locations: "read",
-    whatsapp: "write",
-    billing: "read",
-    inventory: "write",
-    analytics: "read",
-    settings: "none",
-    report: "read",
-    utm: "write",
-    meta: "write",
-    pricing: "read",
-  },
-  telecaller: {
-    dashboard: "read",
-    leads: "write",
-    customers: "read",
-    renewals: "write",
-    subscriptions: "none",
-    orders: "read",
-    locations: "none",
-    whatsapp: "write",
-    billing: "none",
-    inventory: "none",
-    analytics: "none",
-    settings: "none",
-    report: "read",
-    utm: "none",
-    meta: "write",
-    pricing: "none",
-  },
-};
-
-export function loadPermissions(): PermissionMatrix {
-  if (typeof window === "undefined") return DEFAULT_PERMISSIONS;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PERMISSIONS;
-    const parsed = JSON.parse(raw) as Partial<PermissionMatrix>;
-    // Merge with defaults so missing keys (added later) don't break the UI.
-    return {
-      admin: { ...DEFAULT_PERMISSIONS.admin, ...(parsed.admin ?? {}) },
-      auditor: { ...DEFAULT_PERMISSIONS.auditor, ...(parsed.auditor ?? {}) },
-      manager: { ...DEFAULT_PERMISSIONS.manager, ...(parsed.manager ?? {}) },
-      telecaller: { ...DEFAULT_PERMISSIONS.telecaller, ...(parsed.telecaller ?? {}) },
-    };
-  } catch {
-    return DEFAULT_PERMISSIONS;
-  }
-}
-
-export function savePermissions(matrix: PermissionMatrix): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(matrix));
-  window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT));
-}
-
-export function resetPermissions(): void {
-  if (typeof window === "undefined") return;
-  localStorage.removeItem(STORAGE_KEY);
-  window.dispatchEvent(new CustomEvent(PERMISSIONS_CHANGED_EVENT));
-}
-
-export function getPermission(
-  matrix: PermissionMatrix,
-  role: CrmRole,
-  module: CrmModule
-): PermissionLevel {
-  return matrix[role]?.[module] ?? "none";
-}
+export const NO_PERMISSIONS: PermissionMap = { dashboard: "none", meta: "none", utm: "none", pricing: "none" };
+export const FULL_PERMISSIONS: PermissionMap = { dashboard: "write", meta: "write", utm: "write", pricing: "write" };
 
 export const PERMISSION_OPTIONS: { value: PermissionLevel; label: string; description: string }[] = [
-  { value: "none", label: "No access", description: "Module hidden from sidebar" },
-  { value: "read", label: "Read only", description: "Visible, edit disabled" },
-  { value: "write", label: "Read & Write", description: "Full access" },
+  { value: "none", label: "No access", description: "Hidden from the sidebar" },
+  { value: "read", label: "View", description: "Can see, cannot change" },
+  { value: "write", label: "View & update", description: "Can see and change" },
 ];
+
+/**
+ * Super admins: always full access, and the only accounts that can open People
+ * (manage staff, roles and permissions). Extend with CRM_SUPER_ADMIN_EMAILS
+ * (comma-separated) on the server.
+ */
+export const SUPER_ADMIN_EMAILS = ["bhookr555@gmail.com"];
+
+/** Role keys: lowercase slug, e.g. "sales_admin". */
+export const ROLE_KEY_RE = /^[a-z][a-z0-9_]{1,39}$/;
+
+/** Role key that always keeps full access, so nobody can lock the CRM. */
+export const FULL_ACCESS_ROLE = "admin";
+
+export function roleKeyFromLabel(label: string): string {
+  return label
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/^(\d)/, "r_$1")
+    .slice(0, 40);
+}
+
+/** Fills missing modules with "none" and drops unknown keys / values. */
+export function normalizePermissions(value: unknown): PermissionMap {
+  const out: PermissionMap = { ...NO_PERMISSIONS };
+  if (value && typeof value === "object") {
+    for (const id of CRM_MODULE_IDS) {
+      const v = (value as Record<string, unknown>)[id];
+      if (v === "read" || v === "write" || v === "none") out[id] = v;
+    }
+  }
+  return out;
+}
+
+/** The module a CRM path belongs to, or null for pages every staff member can open. */
+export function moduleForPath(pathname: string): CrmModule | "people" | null {
+  if (pathname === "/crm/people" || pathname.startsWith("/crm/people/")) return "people";
+  for (const m of CRM_MODULES) {
+    for (const base of [m.href, ...(m.extraPaths ?? [])]) {
+      if (pathname === base || pathname.startsWith(`${base}/`)) return m.id;
+    }
+  }
+  return null;
+}
+
+export function prettyRoleLabel(key: string): string {
+  return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** What the signed-in staff member can do (from GET /api/crm/me). */
+export interface CrmAccess {
+  email: string;
+  name: string | null;
+  role: string;
+  roleLabel: string;
+  isSuperAdmin: boolean;
+  permissions: PermissionMap;
+}
+
+export interface CrmRoleRecord {
+  key: string;
+  label: string;
+  description: string | null;
+  permissions: PermissionMap;
+  is_system: boolean;
+  updated_by: string | null;
+  updated_at: string;
+  user_count?: number;
+}
+
+export interface CrmStaffRecord {
+  id: string;
+  email: string;
+  name: string | null;
+  role: string;
+  is_active: boolean;
+  last_login: string | null;
+  created_at: string;
+  isSuperAdmin?: boolean;
+}

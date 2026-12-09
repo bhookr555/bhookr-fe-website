@@ -1,5 +1,7 @@
 "use client";
 
+import { StatusPicker } from "@/components/crm/status-picker";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -7,9 +9,10 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
+  Facebook,
   Globe,
+  Instagram,
   History,
   Mail,
   Phone,
@@ -26,6 +29,7 @@ import {
   formatTimestamp,
   humanize,
   isGoogleFormLead,
+  metaPlatformOf,
   type LeadRow,
 } from "@/lib/crm/leads";
 import {
@@ -34,7 +38,6 @@ import {
 } from "@/lib/crm/subscriptions";
 import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
 import {
-  PIPELINE_STATUSES,
   cleanPhoneKey,
   effectiveStatus,
   getStatusMeta,
@@ -106,6 +109,9 @@ export default function LeadDetailPage() {
     if (typeof window === "undefined") return null;
     return getCurrentRole();
   }, []);
+  // Sales Dashboard permission from People (View = read-only, View & update = can change).
+  const { canEdit: canEditModule } = useCrmAccess();
+  const readOnly = !canEditModule("dashboard");
 
   // React Query: instant load from in-memory cache
   const {
@@ -133,7 +139,10 @@ export default function LeadDetailPage() {
     const clientFormLeads = Array.isArray(dashData.clientForm?.rows)
       ? dashData.clientForm.rows.map((r: LeadRow) => ({ ...r, leadSource: "client_form" as const }))
       : [];
-    return [...websiteLeads, ...clientFormLeads];
+    const metaLeads = Array.isArray(dashData.metaAds?.rows)
+      ? dashData.metaAds.rows.map((r: LeadRow) => ({ ...r, leadSource: "meta" as const }))
+      : [];
+    return [...websiteLeads, ...clientFormLeads, ...metaLeads];
   }, [dashData]);
 
   const allSubs = useMemo<SubscriptionRow[]>(() => {
@@ -200,9 +209,9 @@ export default function LeadDetailPage() {
 
   const handleStatusChange = async (newStatus: PipelineStatus) => {
     if (!role) return;
-    if (role === "auditor") {
-      setActionError("Auditors have read-only access. You cannot update lead status.");
-      toast.error("Auditor has read-only access.");
+    if (readOnly) {
+      setActionError("You have view-only access to the Sales Dashboard.");
+      toast.error("You have view-only access to the Sales Dashboard.");
       return;
     }
     if (newStatus === "converted") {
@@ -260,6 +269,10 @@ export default function LeadDetailPage() {
   const step = Number(lead.lastStepCompleted) || 1;
   const totalSteps = Number(lead.totalSteps) || 9;
   const isGF = isGoogleFormLead(lead);
+  const metaPlatform = metaPlatformOf(lead);
+  const SourceIcon = metaPlatform === "instagram" ? Instagram : metaPlatform ? Facebook : isGF ? ClipboardList : Globe;
+  const sourceText =
+    metaPlatform === "instagram" ? "Instagram ad lead" : metaPlatform ? "Facebook ad lead" : isGF ? "Google Form lead" : "Website lead";
   const dupCount = lead.duplicateCount || 0;
   const showDup = Boolean(lead.isRepeat || dupCount >= 2);
 
@@ -299,8 +312,8 @@ export default function LeadDetailPage() {
                   {effMeta.label}
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-crm border border-crm-line bg-crm-surface px-2.5 py-1 text-xs font-medium text-crm-ink-soft">
-                  {isGF ? <ClipboardList className="h-3.5 w-3.5" aria-hidden /> : <Globe className="h-3.5 w-3.5" aria-hidden />}
-                  {isGF ? "Google Form lead" : "Website lead"}
+                  <SourceIcon className="h-3.5 w-3.5" aria-hidden />
+                  {sourceText}
                 </span>
                 {showDup && (
                   <button
@@ -365,25 +378,13 @@ export default function LeadDetailPage() {
               <StickyNote className="h-4 w-4" aria-hidden />
               {pipelineEntry?.notes ? "Edit notes" : "Add notes"}
             </button>
-            {role && role !== "auditor" && eff.source !== "online" && (
-              <div className="relative">
-                <select
-                  value={eff.status}
-                  onChange={(e) => handleStatusChange(e.target.value as PipelineStatus)}
-                  aria-label="Change status"
-                  className="h-10 appearance-none rounded-crm border border-crm-line bg-crm-surface pl-3 pr-9 text-sm text-crm-ink transition-colors hover:border-crm-ink focus:border-crm-ink focus:outline-none"
-                >
-                  {PIPELINE_STATUSES.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-crm-muted"
-                  aria-hidden
-                />
-              </div>
+            {role && !readOnly && eff.source !== "online" && (
+              <StatusPicker
+                size="md"
+                value={eff.status}
+                ariaLabel="Change status"
+                onChange={(next) => handleStatusChange(next)}
+              />
             )}
             <button
               onClick={() =>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
+import { prettyRoleLabel } from "@/lib/crm/permissions";
 import { useRouter } from "next/navigation";
 import {
   ChevronsLeft,
@@ -24,8 +26,9 @@ export function CrmTopbar({
   onToggleSidebar,
 }: CrmTopbarProps) {
   const router = useRouter();
+  const { access } = useCrmAccess();
   const meta = getRoleMeta(role);
-  const label = meta?.label ?? role;
+  const label = access?.roleLabel ?? meta?.label ?? prettyRoleLabel(role);
   const initials = String(label)
     .split(/[\s-]+/)
     .filter(Boolean)

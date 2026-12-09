@@ -1,9 +1,9 @@
+import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { collection } from "@/lib/db/docstore";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { normalizeSheetStatus, type PipelineEntry, type PipelineStatus } from "@/lib/crm/pipeline";
+import { PIPELINE_STATUS_VALUES, normalizeSheetStatus, type PipelineEntry, type PipelineStatus } from "@/lib/crm/pipeline";
 import type { CrmRole } from "@/lib/crm/auth";
-import { authorizeCrmStaff } from "@/lib/api-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +18,9 @@ function normaliseEmail(email: string): string {
  * Fetch all status mappings from crm_pipeline + the Supabase leads table (includes noteHistory)
  */
 export async function GET(req: NextRequest) {
-  const authStatus = await authorizeCrmStaff(req);
-  if (!authStatus.authorized) {
-    return NextResponse.json(
-      { success: false, error: authStatus.error || "Forbidden" },
-      { status: 403 }
-    );
-  }
+  const access = await requireCrmModule(req, "dashboard", "read");
+  if (access instanceof NextResponse) return access;
+  const authStatus = { authorized: true, role: access.role, email: access.email };
 
   const pipeline: Record<string, PipelineEntry> = {};
 
@@ -37,7 +33,8 @@ export async function GET(req: NextRequest) {
         pipeline[doc.id] = {
           email: doc.id,
           leadId: data.leadId,
-          status: data.status as PipelineStatus,
+          // Older statuses (e.g. "pending") are shown under their current name.
+          status: normalizeSheetStatus(data.status) || (data.status as PipelineStatus),
           updatedAt: data.updatedAt,
           updatedBy: data.updatedBy as CrmRole,
           notes: data.notes,
@@ -124,34 +121,19 @@ export async function GET(req: NextRequest) {
  * Upsert or delete a status mapping (leads table + crm_pipeline).
  */
 export async function POST(req: NextRequest) {
-  const authStatus = await authorizeCrmStaff(req);
-  if (!authStatus.authorized) {
-    return NextResponse.json(
-      { success: false, error: authStatus.error || "Forbidden" },
-      { status: 403 }
-    );
-  }
-
-  // Server-side Role Check: Auditors are strictly READ-ONLY
+  const access = await requireCrmModule(req, "dashboard", "write");
+  if (access instanceof NextResponse) return access;
+  const authStatus = { authorized: true, role: access.role, email: access.email };
+  // "View & update" on Sales Dashboard is required (checked above, from People).
   const staffRole = (authStatus.role || "").toLowerCase();
-  if (staffRole === "auditor") {
-    return NextResponse.json(
-      { success: false, error: "Auditors have read-only access. You cannot update lead status or notes." },
-      { status: 403 }
-    );
-  }
 
   try {
     const body = await req.json();
     const { action, email, leadId, status, role, extras } = body;
 
-    const callerRole = (role || staffRole || "telecaller") as CrmRole;
-    if (callerRole === "auditor") {
-      return NextResponse.json(
-        { success: false, error: "Auditor role cannot modify pipeline" },
-        { status: 403 }
-      );
-    }
+    // Recorded in status history. Taken from the session, never from the request body.
+    void role;
+    const callerRole = (staffRole || "telecaller") as CrmRole;
 
     // Determine primary document key (UUID / lead row ID preferred, then email, then phone)
     const rawLeadId = String(leadId || extras?.leadId || "").trim();
@@ -248,6 +230,9 @@ export async function POST(req: NextRequest) {
         { success: false, error: "Missing status" },
         { status: 400 }
       );
+    }
+    if (!PIPELINE_STATUS_VALUES.includes(String(status))) {
+      return NextResponse.json({ success: false, error: `Unknown status "${status}"` }, { status: 400 });
     }
 
     // 3A. PRIMARY WRITE: Update Supabase leads table directly

@@ -15,6 +15,8 @@
  * 7. Role read is synchronous (useMemo) — no extra render cycle
  */
 
+import { StatusPicker } from "@/components/crm/status-picker";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import {
   useCallback,
   useEffect,
@@ -30,6 +32,9 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   Eye,
+  Facebook,
+  Instagram,
+  Megaphone,
   BarChart3,
   CalendarDays,
   CalendarRange,
@@ -62,12 +67,16 @@ import {
   tsValue,
   humanize,
   isGoogleFormLead,
+  isMetaLead,
+  metaPlatformOf,
   type LeadRow,
 } from "@/lib/crm/leads";
 import { deduplicateAndMergeLeads, getMergedLeadsCached, type MergedLeadRow } from "@/lib/crm/leads-aggregator";
 import { type SubscriptionRow } from "@/lib/crm/subscriptions";
 import {
   PIPELINE_STATUSES,
+  PIPELINE_STATUS_VALUES,
+  emptyStatusCounts,
   cleanPhoneKey,
   effectiveStatus,
   getPipelineEntryForLead,
@@ -107,7 +116,7 @@ const ReportModal = dynamic(
 
 type SortBy = "newest" | "oldest" | "name";
 type DateFilter = "all" | "today" | "24h" | "7d" | "single" | "range";
-type LeadSourceFilter = "all" | "website" | "client_form" | "ads";
+type LeadSourceFilter = "all" | "website" | "client_form" | "meta" | "ads";
 
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: "newest", label: "Newest first" },
@@ -148,6 +157,9 @@ export function MasterPipeline() {
     if (typeof window === "undefined") return null;
     return getCurrentRole();
   }, []);
+  // Sales Dashboard permission from People (View = read-only, View & update = can change).
+  const { canEdit: canEditModule } = useCrmAccess();
+  const readOnly = !canEditModule("dashboard");
 
   // ── React Query data ──────────────────────────────────────────────────────
   const {
@@ -174,7 +186,7 @@ export function MasterPipeline() {
     if (typeof window !== "undefined") {
       try {
         const savedFilter = localStorage.getItem("bhookr_crm_active_status_chip");
-        const validStatuses = new Set(["all", "new", "pending", "follow_up", "trial_requested", "hot_prospect", "future_prospect", "converted", "sale_rejected"]);
+        const validStatuses = new Set(["all", ...PIPELINE_STATUS_VALUES]);
         if (savedFilter && validStatuses.has(savedFilter)) {
           setFilterState(savedFilter as PipelineStatus | "all");
         } else {
@@ -186,7 +198,7 @@ export function MasterPipeline() {
         localStorage.removeItem("bhookr_crm_active_date_mode");
 
         const savedSourceFilter = localStorage.getItem("bhookr_crm_active_source_filter");
-        const validSources = new Set(["all", "website", "client_form", "ads"]);
+        const validSources = new Set(["all", "website", "client_form", "meta", "ads"]);
         if (savedSourceFilter && validSources.has(savedSourceFilter)) {
           setSourceFilterState(savedSourceFilter as LeadSourceFilter);
         } else {
@@ -283,7 +295,10 @@ export function MasterPipeline() {
     const clientFormRows: LeadRow[] = Array.isArray(dashData.clientForm?.rows)
       ? dashData.clientForm.rows.map((r: LeadRow) => ({ ...r, leadSource: "client_form" }))
       : [];
-    return getMergedLeadsCached(websiteRows, clientFormRows);
+    const metaRows: LeadRow[] = Array.isArray(dashData.metaAds?.rows)
+      ? dashData.metaAds.rows.map((r: LeadRow) => ({ ...r, leadSource: "meta" }))
+      : [];
+    return getMergedLeadsCached(websiteRows, clientFormRows, metaRows);
   }, [dashData]);
 
   const subs = useMemo<SubscriptionRow[]>(() => {
@@ -338,10 +353,13 @@ export function MasterPipeline() {
       // Source filter
       if (sourceFilter !== "all") {
         const isGF = isGoogleFormLead(a.lead);
+        const isMeta = isMetaLead(a.lead);
         if (sourceFilter === "client_form") {
           if (!isGF) return false;
+        } else if (sourceFilter === "meta") {
+          if (!isMeta) return false;
         } else if (sourceFilter === "website") {
-          if (isGF) return false;
+          if (isGF || (isMeta && a.lead.leadSource === "meta")) return false;
         } else if (sourceFilter === "ads") {
           const src = String(a.lead.utmSource || "").trim();
           const sub = String(a.lead.utmSubSource || "").trim();
@@ -411,17 +429,7 @@ export function MasterPipeline() {
   // (so telecallers/owners see the entire pipeline at a glance).
   // "all" count reflects the currently active date filter (e.g. today's total).
   const counts = useMemo(() => {
-    const map: Record<PipelineStatus | "all", number> = {
-      all: baseFilteredLeads.length,
-      new: 0,
-      pending: 0,
-      follow_up: 0,
-      trial_requested: 0,
-      hot_prospect: 0,
-      future_prospect: 0,
-      converted: 0,
-      sale_rejected: 0,
-    };
+    const map: Record<PipelineStatus | "all", number> = { all: baseFilteredLeads.length, ...emptyStatusCounts() };
     for (const a of allTimeSourceFilteredLeads) {
       if (map[a.status] !== undefined) {
         map[a.status]++;
@@ -528,8 +536,8 @@ export function MasterPipeline() {
       leadId?: string
     ) => {
       if (!role) return;
-      if (role === "auditor") {
-        toast.error("Auditor has read-only access. Changes are not permitted.");
+      if (readOnly) {
+        toast.error("You have view-only access to the Sales Dashboard.");
         return;
       }
       if (newStatus === "converted") {
@@ -922,6 +930,7 @@ export function MasterPipeline() {
                 { key: "all", label: "All leads", icon: Layers },
                 { key: "website", label: "Website", icon: Globe },
                 { key: "client_form", label: "Google Form", icon: ClipboardList },
+                { key: "meta", label: "Meta Ads", icon: Megaphone },
               ] as const
             ).map(({ key, label, icon: Icon }) => {
               const active = sourceFilter === key;
@@ -1182,6 +1191,7 @@ export function MasterPipeline() {
                   const totalSteps = Number(a.lead.totalSteps) || 9;
                   const StatusIcon = STATUS_ICON[a.status] ?? Sparkles;
                   const isGF = isGoogleFormLead(a.lead);
+                  const metaPlatform = metaPlatformOf(a.lead);
 
                   return (
                     <tr
@@ -1288,14 +1298,32 @@ export function MasterPipeline() {
 
                       {/* Source */}
                       <Td>
-                        <span className="inline-flex items-center gap-1.5 rounded-crm border border-crm-line bg-crm-surface px-2 py-1 text-[11px] font-medium text-crm-ink-soft">
-                          {isGF ? (
-                            <ClipboardList className="h-3.5 w-3.5" aria-hidden />
-                          ) : (
-                            <Globe className="h-3.5 w-3.5" aria-hidden />
-                          )}
-                          {isGF ? "Google Form" : "Website"}
-                        </span>
+                        {metaPlatform ? (
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-crm border px-2 py-1 text-[11px] font-medium ${
+                              metaPlatform === "instagram"
+                                ? "border-pink-200 bg-pink-50 text-pink-800"
+                                : "border-blue-200 bg-blue-50 text-blue-800"
+                            }`}
+                            title={a.lead.utmSubSource ? `Meta ad · ${a.lead.utmSubSource}` : "Meta ad lead"}
+                          >
+                            {metaPlatform === "instagram" ? (
+                              <Instagram className="h-3.5 w-3.5" aria-hidden />
+                            ) : (
+                              <Facebook className="h-3.5 w-3.5" aria-hidden />
+                            )}
+                            {metaPlatform === "instagram" ? "Instagram" : "Facebook"}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-crm border border-crm-line bg-crm-surface px-2 py-1 text-[11px] font-medium text-crm-ink-soft">
+                            {isGF ? (
+                              <ClipboardList className="h-3.5 w-3.5" aria-hidden />
+                            ) : (
+                              <Globe className="h-3.5 w-3.5" aria-hidden />
+                            )}
+                            {isGF ? "Google Form" : "Website"}
+                          </span>
+                        )}
                       </Td>
 
                       {/* Captured */}
@@ -1306,15 +1334,25 @@ export function MasterPipeline() {
                       {/* Status */}
                       <Td>
                         <div className="flex flex-col items-start gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-crm border px-2 py-1 text-[11px] font-semibold ${
-                              STATUS_TONE[a.status] ?? STATUS_TONE.new
-                            }`}
-                            title={historyText ? `Changed by ${historyText}` : meta.description}
-                          >
-                            <StatusIcon className="h-3.5 w-3.5" aria-hidden />
-                            {meta.shortLabel}
-                          </span>
+                          {role && !readOnly && !isOnlineConverted ? (
+                            <StatusPicker
+                              value={a.status}
+                              ariaLabel={`Status for ${a.lead.name || emailKey}`}
+                              onChange={(next) =>
+                                handleStatusChange(emailKey, String(a.lead.name ?? ""), next, a.lead.phoneNumber, a.lead.id)
+                              }
+                            />
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-crm border px-2 py-1 text-[11px] font-semibold ${
+                                STATUS_TONE[a.status] ?? STATUS_TONE.new
+                              }`}
+                              title={historyText ? `Changed by ${historyText}` : meta.description}
+                            >
+                              <StatusIcon className="h-3.5 w-3.5" aria-hidden />
+                              {meta.label}
+                            </span>
+                          )}
                           {historyText && (
                             <span
                               className="inline-flex max-w-[170px] items-center gap-1 truncate text-[10px] text-crm-muted"
@@ -1329,37 +1367,7 @@ export function MasterPipeline() {
                               <CreditCard className="h-3 w-3" aria-hidden />
                               Paid via Razorpay
                             </span>
-                          ) : (
-                            role &&
-                            role !== "auditor" && (
-                              <div className="relative">
-                                <select
-                                  value={a.status}
-                                  onChange={(e) =>
-                                    handleStatusChange(
-                                      emailKey,
-                                      String(a.lead.name ?? ""),
-                                      e.target.value as PipelineStatus,
-                                      a.lead.phoneNumber,
-                                      a.lead.id
-                                    )
-                                  }
-                                  aria-label={`Change status for ${a.lead.name || emailKey}`}
-                                  className="h-7 appearance-none rounded-crm border border-crm-line bg-crm-surface pl-2 pr-6 text-[11px] text-crm-ink-soft transition-colors hover:border-crm-ink focus:border-crm-ink focus:outline-none"
-                                >
-                                  {PIPELINE_STATUSES.map((s) => (
-                                    <option key={s.value} value={s.value}>
-                                      Move to: {s.shortLabel}
-                                    </option>
-                                  ))}
-                                </select>
-                                <ChevronDown
-                                  className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-crm-muted"
-                                  aria-hidden
-                                />
-                              </div>
-                            )
-                          )}
+                          ) : null}
                         </div>
                       </Td>
 

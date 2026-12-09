@@ -4,7 +4,8 @@
  * Shared password "0000" and role-as-username are NOT secure.
  */
 
-export type CrmRole = "admin" | "auditor" | "manager" | "telecaller";
+/** A crm_roles.key, e.g. "admin", "telecaller", "sales_admin". */
+export type CrmRole = string;
 
 export interface CrmRoleMeta {
   value: CrmRole;
@@ -54,7 +55,7 @@ export function getCurrentRole(): CrmRole | null {
   if (typeof window === "undefined") return null;
   const stored = sessionStorage.getItem(STORAGE_KEY);
   if (!stored) return null;
-  return CRM_ROLES.some((r) => r.value === stored) ? (stored as CrmRole) : null;
+  return /^[a-z][a-z0-9_]{1,39}$/.test(stored) ? stored : null;
 }
 
 export async function logoutCrm(): Promise<void> {

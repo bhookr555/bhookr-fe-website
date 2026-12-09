@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { StatusPicker } from "@/components/crm/status-picker";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -19,8 +20,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
-import { loadPermissions } from "@/lib/crm/permissions";
+import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useDebounce } from "@/hooks/use-debounce";
 import { TablePagination, DEFAULT_PAGE_SIZE } from "@/components/crm/table-pagination";
 import { LoadingBar, Shimmer, TableRowsSkeleton } from "@/components/crm/skeletons";
@@ -69,12 +69,9 @@ async function patchLead(id: string, body: { crmStatus?: string; crmNotes?: stri
 }
 
 export default function MetaLeadsPage() {
-  const role = useMemo<CrmRole | null>(() => (typeof window === "undefined" ? null : getCurrentRole()), []);
-  const accessLevel = useMemo(() => {
-    if (!role || typeof window === "undefined") return "none";
-    return loadPermissions()[role]?.meta ?? "none";
-  }, [role]);
-  const canWrite = accessLevel === "write" && role !== "auditor";
+  const { level } = useCrmAccess();
+  const accessLevel = level("meta");
+  const canWrite = accessLevel === "write";
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -436,25 +433,15 @@ function StatusSelect({
   saving?: boolean;
   onChange: (v: string) => void;
 }) {
-  const meta = metaStatusMeta(value);
+  // Same coloured picker as the Sales Dashboard (each status in its own colour).
   return (
-    <span className="inline-flex items-center gap-2">
-    <select
-      value={meta.value}
-      disabled={disabled || saving}
-      aria-busy={saving}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label="Lead status"
-      className={`h-8 rounded-crm border px-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-crm-ink/10 disabled:cursor-not-allowed disabled:opacity-80 ${meta.tone}`}
-    >
-      {META_LEAD_STATUSES.map((s) => (
-        <option key={s.value} value={s.value} className="bg-white text-crm-ink">
-          {s.label}
-        </option>
-      ))}
-    </select>
-      {saving && <LoaderCircle className="h-4 w-4 animate-spin text-crm-muted" aria-label="Saving" />}
-    </span>
+    <StatusPicker
+      value={metaStatusMeta(value).value}
+      disabled={disabled}
+      saving={saving}
+      ariaLabel="Lead status"
+      onChange={(next) => onChange(next)}
+    />
   );
 }
 

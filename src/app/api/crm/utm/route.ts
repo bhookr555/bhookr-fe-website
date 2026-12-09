@@ -1,5 +1,5 @@
+import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeCrmStaff } from "@/lib/api-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   UTM_LANDING_URL,
@@ -36,10 +36,9 @@ function likeExact(value: string): string {
  * the number of leads attributed to each (matching utm_source + utm_sub_source).
  */
 export async function GET(req: NextRequest) {
-  const auth = await authorizeCrmStaff(req);
-  if (!auth.authorized) {
-    return NextResponse.json({ success: false, error: auth.error || "Forbidden" }, { status: 403 });
-  }
+  const access = await requireCrmModule(req, "utm", "read");
+  if (access instanceof NextResponse) return access;
+  const auth = { authorized: true, role: access.role, email: access.email };
 
   const params = new URL(req.url).searchParams;
   const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
@@ -94,16 +93,9 @@ export async function GET(req: NextRequest) {
  * Creates a campaign and returns the final tracked URL.
  */
 export async function POST(req: NextRequest) {
-  const auth = await authorizeCrmStaff(req);
-  if (!auth.authorized) {
-    return NextResponse.json({ success: false, error: auth.error || "Forbidden" }, { status: 403 });
-  }
-  if (auth.role === "auditor") {
-    return NextResponse.json(
-      { success: false, error: "Auditors have read-only access." },
-      { status: 403 }
-    );
-  }
+  const access = await requireCrmModule(req, "utm", "write");
+  if (access instanceof NextResponse) return access;
+  const auth = { authorized: true, role: access.role, email: access.email };
 
   let body: Record<string, unknown>;
   try {
@@ -138,7 +130,7 @@ export async function POST(req: NextRequest) {
       landing_url: UTM_LANDING_URL,
       final_url: finalUrl,
       notes: input.notes.trim() || null,
-      created_by: auth.role ?? null,
+      created_by: auth.email || auth.role || null,
     })
     .select()
     .single();

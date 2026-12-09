@@ -4,6 +4,7 @@ import { collection } from "@/lib/db/docstore";
 
 const appUsers = collection("app_users");
 import { authorizeCrmStaff } from "@/lib/api-auth";
+import { isSuperAdminEmail } from "@/lib/crm/access-server";
 import logger from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -98,8 +99,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action, email, password, role, name, userId, newPassword } = body;
 
-    const userRole = authStatus.role;
-    const isCallerAdmin = userRole === "admin";
+    // Creating, resetting and deleting staff is People management: super admin only.
+    const isCallerAdmin = isSuperAdminEmail(authStatus.email);
 
     // 1. CREATE USER (Admin only)
     if (action === "create") {
