@@ -1,5 +1,6 @@
 "use client";
 
+import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { CRM_POLL_MS } from "@/hooks/crm/use-dashboard-data";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { useEffect, useState } from "react";
@@ -100,7 +101,9 @@ export default function MetaLeadsPage() {
     },
     placeholderData: keepPreviousData,
     enabled: accessLevel !== "none",
-    refetchInterval: CRM_POLL_MS, // hourly; Refresh button / tab focus reload at once
+    refetchInterval: CRM_POLL_MS, // hourly; the Refresh button reloads at once
+    staleTime: CRM_POLL_MS,
+    refetchOnWindowFocus: false,
   });
 
   const rows = data?.rows ?? [];
@@ -121,7 +124,7 @@ export default function MetaLeadsPage() {
     if (next === lead.crm_status) return;
     setSavingId(lead.id);
     try {
-      applyUpdate(await patchLead(lead.id, { crmStatus: next }));
+      applyUpdate(await withBlockingLoader(patchLead(lead.id, { crmStatus: next })));
       toast.success(`Marked ${metaStatusMeta(next).label}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save");

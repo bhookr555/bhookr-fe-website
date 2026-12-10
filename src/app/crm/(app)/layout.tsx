@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CrmSidebar } from "@/components/crm/sidebar";
 import { CrmTopbar } from "@/components/crm/topbar";
 import { ModuleGuard } from "@/components/crm/module-guard";
+import { BlockingLoaderHost } from "@/components/crm/blocking-loader";
 import { installSilentRefresh } from "@/lib/crm/auth-client";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 
@@ -72,6 +73,8 @@ export default function CrmAppLayout({ children }: { children: React.ReactNode }
           </div>
         </main>
       </div>
+      {/* Full-screen blurred overlay + centred spinner while a lead status is saving */}
+      <BlockingLoaderHost />
     </div>
   );
 }
