@@ -30,6 +30,14 @@ import { loadPipeline, type PipelineMap } from "@/lib/crm/pipeline";
 
 // ── Query Keys ────────────────────────────────────────────────────────────────
 // Centralised so all invalidation calls use the same keys
+
+/**
+ * How often open CRM screens re-check for other people's changes and new leads.
+ * Your own edits show immediately; switching back to the tab or clicking
+ * Refresh also reloads at once.
+ */
+export const CRM_POLL_MS = 60 * 60 * 1000; // 1 hour
+
 export const CRM_QUERY_KEYS = {
   dashboard: ["crm", "dashboard"] as const,
   pipeline: ["crm", "pipeline"] as const,
@@ -182,7 +190,7 @@ export function useDashboardData() {
     queryFn: () => fetchDashboard(false),
     staleTime: 5 * 1000,              // 5s: refresh quickly when leads arrive
     gcTime: 10 * 60 * 1000,           // 10 min: keep in memory across navigations
-    refetchInterval: 10 * 1000,       // 10s: reliable background synchronization
+    refetchInterval: CRM_POLL_MS,     // hourly background sync (own edits update instantly)
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,        // Refresh instantly when staff returns to CRM tab
     refetchOnReconnect: true,          // Refresh instantly when network reconnects
@@ -210,7 +218,7 @@ export function usePipelineData() {
     queryFn: fetchPipeline,
     staleTime: 0,
     gcTime: 5 * 60 * 1000,
-    refetchInterval: 4000, // Background poll every 4s to ensure fast multi-user sync
+    refetchInterval: CRM_POLL_MS, // hourly; own status/note changes update instantly
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     retry: 2,
@@ -265,7 +273,7 @@ export function useActiveCustomers() {
       return res.json();
     },
     staleTime: 0,
-    refetchInterval: 5 * 1000, // Instant sync: auto-refetch every 5 seconds
+    refetchInterval: CRM_POLL_MS, // hourly (Google Sheet rarely changes)
     refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   });
