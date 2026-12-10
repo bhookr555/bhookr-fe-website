@@ -14,6 +14,7 @@ import {
   FULL_ACCESS_ROLE,
   FULL_PERMISSIONS,
   NO_PERMISSIONS,
+  SYSTEM_ADMIN_ROLE,
   SUPER_ADMIN_EMAILS,
   normalizePermissions,
   prettyRoleLabel,
@@ -149,6 +150,18 @@ export async function requireSuperAdmin(req: NextRequest): Promise<CrmAccess | N
   }
   if (!access.isSuperAdmin) {
     return NextResponse.json({ success: false, error: "Only the super admin can manage people." }, { status: 403 });
+  }
+  return access;
+}
+
+/** Guard for Lead logs (the lead audit trail): system_admin role only. */
+export async function requireSystemAdmin(req: NextRequest): Promise<CrmAccess | NextResponse> {
+  const access = await getCrmAccess(req);
+  if (!access) {
+    return NextResponse.json({ success: false, error: "Not signed in to the CRM" }, { status: 401 });
+  }
+  if (access.role !== SYSTEM_ADMIN_ROLE) {
+    return NextResponse.json({ success: false, error: "Only a system admin can view lead logs." }, { status: 403 });
   }
   return access;
 }

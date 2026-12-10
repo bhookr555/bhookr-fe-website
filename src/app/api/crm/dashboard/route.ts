@@ -65,7 +65,8 @@ function mapMetaLead(row: MetaLeadRow): LeadRow {
     subscriptionType: row.subscription_type || "",
     plan: row.plan || "",
     subscriptionStartDate: "",
-    status: "lead",
+    // Status set on the Meta Leads page (used when crm_pipeline has no entry yet).
+    status: row.crm_status || "new",
     // An instant form is submitted in one go.
     lastStepCompleted: 9,
     totalSteps: 9,

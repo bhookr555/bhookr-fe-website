@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import logger from "@/lib/logger";
 import { clearRoleCache, requireSuperAdmin } from "@/lib/crm/access-server";
-import { FULL_ACCESS_ROLE, ROLE_KEY_RE, normalizePermissions, roleKeyFromLabel } from "@/lib/crm/permissions";
+import { FULL_ACCESS_ROLE, ROLE_KEY_RE, SYSTEM_ADMIN_ROLE, normalizePermissions, roleKeyFromLabel } from "@/lib/crm/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,9 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   const key = String(body.key || "");
-  if (!ROLE_KEY_RE.test(key)) return NextResponse.json({ success: false, error: "Unknown role" }, { status: 400 });
+  if (!ROLE_KEY_RE.test(key) || key === SYSTEM_ADMIN_ROLE) {
+    return NextResponse.json({ success: false, error: "Unknown role" }, { status: 400 });
+  }
 
   const update: Record<string, unknown> = { updated_by: access.email };
   if (body.label !== undefined) {

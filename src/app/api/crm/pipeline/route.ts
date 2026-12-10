@@ -4,6 +4,8 @@ import { collection } from "@/lib/db/docstore";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { PIPELINE_STATUS_VALUES, normalizeSheetStatus, type PipelineEntry, type PipelineStatus } from "@/lib/crm/pipeline";
 import type { CrmRole } from "@/lib/crm/auth";
+import { lookupLeadContact, writePipelineStatus } from "@/lib/crm/pipeline-server";
+import { recordLeadAudit, type LeadAuditTarget } from "@/lib/crm/lead-audit";
 
 export const dynamic = "force-dynamic";
 
@@ -164,8 +166,24 @@ export async function POST(req: NextRequest) {
 
     const nowIso = new Date().toISOString();
 
+    // Who this lead is (so entries under its email / phone are kept in step, and for the audit log).
+    const contact = rawLeadId ? await lookupLeadContact(rawLeadId) : null;
+    const leadEmail = contact?.email || (key.includes("@") ? key : extras?.email) || null;
+    const leadPhone =
+      extras?.phone || contact?.phone || (key.startsWith("phone_") ? key.replace("phone_", "") : "") || null;
+    const auditActor = { email: authStatus.email, role: callerRole };
+    const auditLead: LeadAuditTarget = {
+      key,
+      leadId: rawLeadId || null,
+      source: contact?.source === "meta" ? "meta" : contact?.source === "leads" ? "website" : "unknown",
+      name: contact?.name ?? null,
+      email: leadEmail,
+      phone: leadPhone ? String(leadPhone) : null,
+    };
+
     // ── 1. DELETE ACTION ─────────────────────────────────────────────────────
     if (action === "delete") {
+      const before = key ? await crmPipeline.get(key) : null;
       if (rawLeadId) {
         await supabaseAdmin
           .from("leads")
@@ -175,6 +193,9 @@ export async function POST(req: NextRequest) {
       if (key) {
         await crmPipeline.delete(key);
       }
+      await recordLeadAudit(req, auditActor, auditLead, [
+        { field: "status", action: "reset", oldValue: before?.data?.status ?? null, newValue: "new" },
+      ]);
       return NextResponse.json({ success: true, savedTo: "supabase" });
     }
 
@@ -219,6 +240,9 @@ export async function POST(req: NextRequest) {
           },
           { merge: true }
         );
+        await recordLeadAudit(req, auditActor, auditLead, [
+          { field: "note", action: "note_added", oldValue: existingData.notes ?? null, newValue: newNoteText },
+        ]);
       }
 
       return NextResponse.json({ success: true, savedTo: "supabase" });
@@ -235,90 +259,86 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: `Unknown status "${status}"` }, { status: 400 });
     }
 
-    // 3A. PRIMARY WRITE: Update Supabase leads table directly
-    let supabaseUpdated = false;
+    // 3A. crm_pipeline: the record every CRM screen reads the status from. Must succeed.
+    let previous: Awaited<ReturnType<typeof writePipelineStatus>>;
+    const conversionNote =
+      status === "converted" && typeof extras?.notes === "string" ? extras.notes.trim() : "";
     try {
-      const updatePayload: { status: string; updated_at: string } = {
-        status: status,
-        updated_at: nowIso,
-      };
+      previous = await writePipelineStatus({
+        key,
+        leadId: rawLeadId || null,
+        email: leadEmail,
+        phone: leadPhone,
+        status: status as PipelineStatus,
+        by: callerRole,
+        planType: extras?.planType,
+        amount: typeof extras?.amount === "number" ? extras.amount : undefined,
+        paymentMethod: extras?.paymentMethod,
+        note: conversionNote || undefined,
+      });
+    } catch (pipelineErr) {
+      console.error("[pipeline API] crm_pipeline write failed:", pipelineErr);
+      return NextResponse.json(
+        { success: false, error: "Could not save the status. Please try again." },
+        { status: 500 }
+      );
+    }
 
-      if (rawLeadId) {
-        const { error: sbErr } = await supabaseAdmin
-          .from("leads")
-          .update(updatePayload)
+    // Audit: one row per field that changed (old value -> new value).
+    if (!previous.status && contact?.source === "meta") {
+      // No CRM entry yet: the Meta Leads page status was what the lead showed.
+      const { data: m } = await supabaseAdmin.from("meta_leads").select("crm_status").eq("id", rawLeadId).maybeSingle();
+      previous.status = m?.crm_status ?? undefined;
+    }
+    const auditChanges: Parameters<typeof recordLeadAudit>[3] = [
+      { field: "status", oldValue: previous.status ?? "new", newValue: status },
+    ];
+    if (status === "converted") {
+      if (extras?.planType !== undefined) auditChanges.push({ field: "plan_type", oldValue: previous.planType, newValue: extras.planType });
+      if (extras?.amount !== undefined) auditChanges.push({ field: "amount", oldValue: previous.amount, newValue: extras.amount });
+      if (extras?.paymentMethod !== undefined) auditChanges.push({ field: "payment_method", oldValue: previous.paymentMethod, newValue: extras.paymentMethod });
+      if (conversionNote) auditChanges.push({ field: "note", action: "note_added", newValue: conversionNote });
+    }
+    await recordLeadAudit(req, auditActor, auditLead, auditChanges);
+
+    // 3B. Mirror the status on the lead's own row (website leads table or meta_leads).
+    try {
+      const updatePayload = { status: String(status), updated_at: nowIso };
+      if (contact?.source === "meta") {
+        const { error } = await supabaseAdmin
+          .from("meta_leads")
+          .update({ crm_status: status, crm_updated_by: authStatus.email || callerRole, crm_updated_at: nowIso })
           .eq("id", rawLeadId);
-        if (!sbErr) supabaseUpdated = true;
-      } else {
+        if (error) console.warn("[pipeline API] meta_leads status update failed:", error.message);
+      } else if (contact?.source === "leads") {
+        const { error } = await supabaseAdmin.from("leads").update(updatePayload).eq("id", rawLeadId);
+        if (error) console.warn("[pipeline API] leads status update failed:", error.message);
+      } else if (!rawLeadId) {
         const targetEmail = key.includes("@") ? key : extras?.email;
-        const targetPhone = extras?.phone || (key.startsWith("phone_") ? key.replace("phone_", "") : "");
-
-        if (targetEmail && !targetEmail.endsWith("@bhookr.lead")) {
-          const { error: sbErr } = await supabaseAdmin
-            .from("leads")
-            .update(updatePayload)
-            .ilike("email", targetEmail);
-          if (!sbErr) supabaseUpdated = true;
-        } else if (targetPhone) {
-          const digits = String(targetPhone).replace(/\D/g, "").slice(-10);
-          const { error: sbErr } = await supabaseAdmin
-            .from("leads")
-            .update(updatePayload)
-            .ilike("phone_number", `%${digits}%`);
-          if (!sbErr) supabaseUpdated = true;
+        if (targetEmail && !String(targetEmail).endsWith("@bhookr.lead")) {
+          const { error } = await supabaseAdmin.from("leads").update(updatePayload).ilike("email", targetEmail);
+          if (error) console.warn("[pipeline API] leads status update failed:", error.message);
+        } else if (leadPhone) {
+          const digits = String(leadPhone).replace(/\D/g, "").slice(-10);
+          if (digits.length === 10) {
+            const { error } = await supabaseAdmin
+              .from("leads")
+              .update(updatePayload)
+              .ilike("phone_number", `%${digits}%`);
+            if (error) console.warn("[pipeline API] leads status update failed:", error.message);
+          }
         }
       }
     } catch (sbErr) {
-      console.warn("[pipeline API] Supabase status update warning:", sbErr);
-    }
-
-    // 3B. AUDIT TRAIL: Update crm_pipeline
-    if (key) {
-      try {
-        const existing = await crmPipeline.get(key);
-        const existingData: Record<string, any> = existing ? existing.data : {};
-        const existingStatusHistory: Array<{ status: string; changedBy: string; changedAt: string }> =
-          existingData.statusHistory ?? [];
-
-        if (existingStatusHistory.length === 0 && existingData.status) {
-          existingStatusHistory.push({
-            status: existingData.status,
-            changedBy: existingData.updatedBy || "caller",
-            changedAt: existingData.updatedAt || nowIso,
-          });
-        }
-
-        existingStatusHistory.push({
-          status: status,
-          changedBy: callerRole,
-          changedAt: nowIso,
-        });
-
-        const payload: Partial<PipelineEntry> = {
-          leadId: rawLeadId || existingData.leadId || undefined,
-          email: existingData.email || (rawInput.includes("@") ? rawInput.toLowerCase() : undefined),
-          status: status as PipelineStatus,
-          updatedAt: nowIso,
-          updatedBy: callerRole,
-          statusHistory: existingStatusHistory as any,
-        };
-
-        if (extras?.planType !== undefined) payload.planType = extras.planType;
-        if (extras?.amount !== undefined) payload.amount = extras.amount;
-        if (extras?.paymentMethod !== undefined) payload.paymentMethod = extras.paymentMethod;
-
-        await crmPipeline.set(key, payload, { merge: true });
-      } catch (pipelineErr) {
-        console.warn("[pipeline API] crm_pipeline audit trail update warning:", pipelineErr);
-      }
+      console.warn("[pipeline API] lead row status update warning:", sbErr);
     }
 
     // 3C. Forward status update to Google Sheets Apps Script (async fire-and-forget)
     const leadsUrl = process.env.NEXT_PUBLIC_LEADS_SHEET_URL;
     if (leadsUrl && status) {
       const sheetPayload = {
-        email: key.includes("@") ? key : extras?.email || "",
-        phoneNumber: extras?.phone || (key.startsWith("phone_") ? key.replace("phone_", "") : ""),
+        email: leadEmail || "",
+        phoneNumber: leadPhone || "",
         status: status,
       };
       fetch(leadsUrl, {

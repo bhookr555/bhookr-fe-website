@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CrmAccess, CrmModule, PermissionLevel } from "@/lib/crm/permissions";
+import { SYSTEM_ADMIN_ROLE, type CrmAccess, type CrmModule, type PermissionLevel } from "@/lib/crm/permissions";
 import { setAccessExpiry } from "@/lib/crm/auth-client";
 
 export const CRM_ACCESS_QUERY_KEY = ["crm", "me"] as const;
@@ -38,6 +38,8 @@ export function useCrmAccess() {
     /** True only when the server said there is no session (not on network errors). */
     signedOut: query.isSuccess && query.data === null,
     isSuperAdmin: Boolean(access?.isSuperAdmin),
+    /** Can open Lead logs. */
+    isSystemAdmin: access?.role === SYSTEM_ADMIN_ROLE,
     level,
     canView: (module: CrmModule) => level(module) !== "none",
     canEdit: (module: CrmModule) => level(module) === "write",

@@ -4,7 +4,12 @@ import { adminAuth } from "@/lib/firebase/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import logger from "@/lib/logger";
 import { isSuperAdminEmail, requireSuperAdmin } from "@/lib/crm/access-server";
-import { normalizePermissions, type CrmRoleRecord, type CrmStaffRecord } from "@/lib/crm/permissions";
+import {
+  SYSTEM_ADMIN_ROLE,
+  normalizePermissions,
+  type CrmRoleRecord,
+  type CrmStaffRecord,
+} from "@/lib/crm/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +19,17 @@ function isMissingTable(err: { code?: string } | null): boolean {
   return Boolean(err && (err.code === "PGRST205" || err.code === "42P01"));
 }
 
+/**
+ * System admins (role system_admin) are hidden from People: they aren't listed, the role
+ * can't be assigned here, and they can't be edited, reset or removed from this screen.
+ */
+async function isSystemAdminUser(email: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.from("crm_users").select("role").eq("email", email).maybeSingle();
+  return data?.role === SYSTEM_ADMIN_ROLE;
+}
+
 async function roleExists(key: string): Promise<boolean> {
+  if (key === SYSTEM_ADMIN_ROLE) return false; // not assignable from People
   const { data } = await supabaseAdmin.from("crm_roles").select("key").eq("key", key).maybeSingle();
   return Boolean(data);
 }
@@ -41,7 +56,8 @@ export async function GET(req: NextRequest) {
   }
   if (rolesRes.error) return NextResponse.json({ success: false, error: rolesRes.error.message }, { status: 500 });
 
-  const roleKeys = (rolesRes.data ?? []).map((r) => r.key as string);
+  const visibleRoles = (rolesRes.data ?? []).filter((r) => r.key !== SYSTEM_ADMIN_ROLE);
+  const roleKeys = visibleRoles.map((r) => r.key as string);
   const usersRes = await supabaseAdmin
     .from("crm_users")
     .select("id, email, name, role, is_active, last_login, created_at")
@@ -53,7 +69,7 @@ export async function GET(req: NextRequest) {
   const counts = new Map<string, number>();
   for (const u of users) counts.set(u.role, (counts.get(u.role) ?? 0) + 1);
 
-  const roles: CrmRoleRecord[] = (rolesRes.data ?? []).map((r) => ({
+  const roles: CrmRoleRecord[] = visibleRoles.map((r) => ({
     key: r.key,
     label: r.label,
     description: r.description,
@@ -92,6 +108,11 @@ export async function POST(req: NextRequest) {
 
   const touchingSuperAdmin = isSuperAdminEmail(email);
 
+  // Hidden from People: act as if the person doesn't exist here.
+  if (action !== "create" && (await isSystemAdminUser(email))) {
+    return NextResponse.json({ success: false, error: "Person not found" }, { status: 404 });
+  }
+
   try {
     if (action === "create") {
       const role = String(body.role || "");
@@ -100,7 +121,7 @@ export async function POST(req: NextRequest) {
       if (!(await roleExists(role))) return NextResponse.json({ success: false, error: "Pick a role" }, { status: 400 });
 
       const { data: existing } = await supabaseAdmin.from("crm_users").select("role").eq("email", email).maybeSingle();
-      if (existing && (await roleExists(String(existing.role)))) {
+      if (existing && (existing.role === SYSTEM_ADMIN_ROLE || (await roleExists(String(existing.role))))) {
         return NextResponse.json({ success: false, error: "This person already has CRM access" }, { status: 409 });
       }
 

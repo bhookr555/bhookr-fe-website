@@ -22,16 +22,17 @@ import {
   IndianRupee,
   Megaphone,
   UserCog,
+  History as HistoryIcon,
   X,
 } from "lucide-react";
 import type { CrmRole } from "@/lib/crm/auth";
 import { BrandMark } from "@/components/crm/brand-mark";
-import type { CrmModule } from "@/lib/crm/permissions";
+import type { CrmModule, RestrictedPage } from "@/lib/crm/permissions";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 
 interface NavItem {
-  /** "people" = People management, super admin only. */
-  moduleId: CrmModule | "people";
+  /** "people" = super admin only; "lead_logs" = system admin only. */
+  moduleId: CrmModule | RestrictedPage;
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -44,6 +45,7 @@ const NAV_ITEMS: NavItem[] = [
   { moduleId: "utm", label: "UTM Sources", href: "/crm/utm", icon: Link2, built: true },
   { moduleId: "pricing", label: "Prices", href: "/crm/pricing", icon: IndianRupee, built: true },
   { moduleId: "people", label: "People", href: "/crm/people", icon: UserCog, built: true },
+  { moduleId: "lead_logs", label: "Lead logs", href: "/crm/lead-logs", icon: HistoryIcon, built: true },
 ];
 
 interface CrmSidebarProps {
@@ -62,7 +64,7 @@ export function CrmSidebar({
   onCloseMobile,
 }: CrmSidebarProps) {
   const pathname = usePathname();
-  const { access, isSuperAdmin, level } = useCrmAccess();
+  const { access, isSuperAdmin, isSystemAdmin, level } = useCrmAccess();
 
   // Esc closes the mobile drawer
   useEffect(() => {
@@ -77,7 +79,13 @@ export function CrmSidebar({
   // Until permissions load, show nothing rather than links the person may not be allowed to open.
   const visibleItems = !access
     ? []
-    : NAV_ITEMS.filter((item) => (item.moduleId === "people" ? isSuperAdmin : level(item.moduleId) !== "none"));
+    : NAV_ITEMS.filter((item) =>
+        item.moduleId === "people"
+          ? isSuperAdmin
+          : item.moduleId === "lead_logs"
+            ? isSystemAdmin
+            : level(item.moduleId) !== "none"
+      );
 
   // On mobile the drawer always shows full labels.
   const rail = collapsed && !mobileOpen;
@@ -125,7 +133,8 @@ export function CrmSidebar({
           <ul className="space-y-1">
             {visibleItems.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const isReadOnly = item.moduleId !== "people" && level(item.moduleId) === "read";
+              const isReadOnly =
+                item.moduleId !== "people" && item.moduleId !== "lead_logs" && level(item.moduleId) === "read";
               const Icon = item.icon;
 
               const baseClasses = `group relative flex items-center gap-2 rounded-crm py-2.5 text-sm font-medium transition-colors ${

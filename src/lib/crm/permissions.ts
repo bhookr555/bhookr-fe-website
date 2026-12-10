@@ -76,8 +76,15 @@ export function normalizePermissions(value: unknown): PermissionMap {
 }
 
 /** The module a CRM path belongs to, or null for pages every staff member can open. */
-export function moduleForPath(pathname: string): CrmModule | "people" | null {
+/** Role that can open Lead logs (the lead audit trail). */
+export const SYSTEM_ADMIN_ROLE = "system_admin";
+
+/** Pages outside the per-module permissions: People (super admin) and Lead logs (system admin). */
+export type RestrictedPage = "people" | "lead_logs";
+
+export function moduleForPath(pathname: string): CrmModule | RestrictedPage | null {
   if (pathname === "/crm/people" || pathname.startsWith("/crm/people/")) return "people";
+  if (pathname === "/crm/lead-logs" || pathname.startsWith("/crm/lead-logs/")) return "lead_logs";
   for (const m of CRM_MODULES) {
     for (const base of [m.href, ...(m.extraPaths ?? [])]) {
       if (pathname === base || pathname.startsWith(`${base}/`)) return m.id;
