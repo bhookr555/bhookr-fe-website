@@ -1,5 +1,6 @@
 "use client";
 
+import { CRM_POLL_MS } from "@/hooks/crm/use-dashboard-data";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,7 +100,7 @@ export default function MetaLeadsPage() {
     },
     placeholderData: keepPreviousData,
     enabled: accessLevel !== "none",
-    refetchInterval: 60_000,
+    refetchInterval: CRM_POLL_MS, // hourly; Refresh button / tab focus reload at once
   });
 
   const rows = data?.rows ?? [];
