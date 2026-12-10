@@ -366,39 +366,27 @@ export function withRole(
   };
 }
 
-import { verifyCrmRoleToken } from "@/lib/jwt-auth";
+import { ACCESS_COOKIE, verifyAccessToken } from "@/lib/crm/tokens";
 
 /**
- * Verify CRM Staff access.
- * If Firebase Admin is not initialized (Local Dev Bypass), this returns success.
- * If initialized, it checks if the user has a valid signed CRM role token or Firebase session.
+ * Verify CRM staff access. The CRM accepts ONLY its own access token
+ * (httpOnly cookie crm_access_token, 15 min), which is renewed with the refresh token
+ * (crm_refresh_token) by /api/crm/auth/refresh. Website login cookies (__session,
+ * firebase-id-token, bhookr_session) are never accepted here.
+ *
+ * Local development without Firebase Admin: everyone is admin (never in production).
  */
-export async function authorizeCrmStaff(request: NextRequest): Promise<{ authorized: boolean; error?: string; role?: string; email?: string }> {
-  // If Firebase Admin is not configured, we are in Local Dev Bypass mode (dev mode only)
+export async function authorizeCrmStaff(request: NextRequest): Promise<{ authorized: boolean; error?: string; role?: string; email?: string; sid?: string }> {
   if (!adminAuth && process.env.NODE_ENV !== "production") {
-    return { authorized: true, role: "admin" }; 
+    return { authorized: true, role: "admin" };
   }
 
-  // Verify signed HMAC JWT in bhookr_crm_role cookie
-  const crmRoleCookie = request.cookies.get("bhookr_crm_role")?.value;
-  if (crmRoleCookie) {
-    const verified = await verifyCrmRoleToken(crmRoleCookie);
-    if (verified) {
-      return { authorized: true, role: verified.role, email: verified.email };
-    }
-  }
+  const accessCookie = request.cookies.get(ACCESS_COOKIE)?.value;
+  if (!accessCookie) return { authorized: false, error: "Not signed in to the CRM" };
 
-  try {
-    const user = await requireRole(request, ["admin", "auditor", "manager", "telecaller"]);
-    const { userRepository } = await import("@/lib/repositories");
-    const userDoc = await userRepository.findById(user.uid);
-    return { authorized: true, role: userDoc?.role, email: user.email ?? undefined };
-  } catch (error: any) {
-    return { 
-      authorized: false, 
-      error: error?.message || "Unauthorized access" 
-    };
-  }
+  const claims = await verifyAccessToken(accessCookie);
+  if (!claims) return { authorized: false, error: "Session expired" };
+  return { authorized: true, role: claims.role, email: claims.email, sid: claims.sid };
 }
 
 

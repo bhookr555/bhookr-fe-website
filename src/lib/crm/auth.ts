@@ -42,7 +42,6 @@ export const CRM_ROLES: CrmRoleMeta[] = [
 ];
 
 export const CRM_DEMO_PASSWORD = "0000";
-const COOKIE_NAME = "bhookr_crm_role";
 const STORAGE_KEY = "bhookr_crm_role";
 
 export function loginAs(role: CrmRole): void {
@@ -58,27 +57,18 @@ export function getCurrentRole(): CrmRole | null {
   return /^[a-z][a-z0-9_]{1,39}$/.test(stored) ? stored : null;
 }
 
+/** Signs out of the CRM: revokes this device's session server-side and clears the cookies. */
 export async function logoutCrm(): Promise<void> {
   if (typeof window === "undefined") return;
   sessionStorage.removeItem(STORAGE_KEY);
-  
-  // Clear cookies client-side immediately
-  document.cookie = `${COOKIE_NAME}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
-  document.cookie = `firebase-id-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
 
-  try {
-    // Clear cookies server-side
-    await fetch("/api/auth/clear-session", { method: "POST" });
-  } catch (err) {
-    console.error("Failed to clear server session:", err);
-  }
+  const { signOutCrm } = await import("@/lib/crm/auth-client");
+  await signOutCrm();
 
   try {
     const { auth } = await import("@/lib/firebase/config");
     const { signOut } = await import("firebase/auth");
-    if (auth) {
-      await signOut(auth);
-    }
+    if (auth) await signOut(auth);
   } catch (err) {
     console.error("Failed to sign out from Firebase client:", err);
   }
@@ -88,4 +78,4 @@ export function getRoleMeta(role: CrmRole): CrmRoleMeta | undefined {
   return CRM_ROLES.find((r) => r.value === role);
 }
 
-export { COOKIE_NAME as CRM_COOKIE_NAME };
+

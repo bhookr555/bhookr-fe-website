@@ -105,12 +105,9 @@ export default function LeadDetailPage() {
   const email = rawEmail.toLowerCase().trim();
 
   // Role initialization (synchronous)
-  const role = useMemo<CrmRole | null>(() => {
-    if (typeof window === "undefined") return null;
-    return getCurrentRole();
-  }, []);
-  // Sales Dashboard permission from People (View = read-only, View & update = can change).
-  const { canEdit: canEditModule } = useCrmAccess();
+  // Who is signed in and what they may do, from the server session (not browser storage).
+  const { canEdit: canEditModule, access: crmAccess } = useCrmAccess();
+  const role: CrmRole | null = crmAccess?.role ?? null;
   const readOnly = !canEditModule("dashboard");
 
   // React Query: instant load from in-memory cache

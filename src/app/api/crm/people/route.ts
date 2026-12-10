@@ -1,3 +1,4 @@
+import { revokeSessionsFor } from "@/lib/crm/session-server";
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase/admin";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -153,6 +154,7 @@ export async function POST(req: NextRequest) {
       const { data, error } = await supabaseAdmin.from("crm_users").update(update).eq("email", email).select("id").maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) return NextResponse.json({ success: false, error: "Person not found" }, { status: 404 });
+      if (update.is_active === false) await revokeSessionsFor(email, "deactivated");
       logger.info(`CRM people: ${access.email} updated ${email} ${JSON.stringify(update)}`);
       return NextResponse.json({ success: true });
     }
@@ -163,6 +165,7 @@ export async function POST(req: NextRequest) {
       if (!adminAuth) return NextResponse.json({ success: false, error: "Firebase Admin is not configured" }, { status: 500 });
       const user = await adminAuth.getUserByEmail(email);
       await adminAuth.updateUser(user.uid, { password });
+      await revokeSessionsFor(email, "password_reset");
       logger.info(`CRM people: ${access.email} reset password for ${email}`);
       return NextResponse.json({ success: true });
     }
@@ -172,6 +175,7 @@ export async function POST(req: NextRequest) {
       // Only CRM access is removed. The Firebase login is shared with the website, so it stays.
       const { error } = await supabaseAdmin.from("crm_users").delete().eq("email", email);
       if (error) throw new Error(error.message);
+      await revokeSessionsFor(email, "removed");
       logger.info(`CRM people: ${access.email} removed CRM access for ${email}`);
       return NextResponse.json({ success: true });
     }

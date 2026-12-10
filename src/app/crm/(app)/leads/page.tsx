@@ -1,5 +1,6 @@
 "use client";
 
+import type { CrmRole } from "@/lib/crm/auth";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
@@ -175,12 +176,9 @@ export default function CrmLeadsPage() {
   const [notCompletedOnly, setNotCompletedOnly] = useState(false);
   const [filledBeforeOnly, setFilledBeforeOnly] = useState(false);
 
-  const role = useMemo<import("@/lib/crm/auth").CrmRole | null>(() => {
-    if (typeof window === "undefined") return null;
-    return (require("@/lib/crm/auth") as typeof import("@/lib/crm/auth")).getCurrentRole();
-  }, []);
-  // Sales Dashboard permission from People (View = read-only, View & update = can change).
-  const { canEdit: canEditModule } = useCrmAccess();
+  // Who is signed in and what they may do, from the server session (not browser storage).
+  const { canEdit: canEditModule, access: crmAccess } = useCrmAccess();
+  const role: CrmRole | null = crmAccess?.role ?? null;
   const readOnly = !canEditModule("dashboard");
 
   const {
