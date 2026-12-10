@@ -39,6 +39,8 @@ export default function CrmLoginPage() {
   // Where to go after signing in (only CRM pages), and why we're here.
   const [nextPath, setNextPath] = useState("/crm/dashboard");
   const [notice, setNotice] = useState<string | null>(null);
+  // checking: looking for an existing session · form: show sign-in · redirecting: opening the CRM
+  const [phase, setPhase] = useState<"checking" | "form" | "redirecting">("checking");
 
   // Already signed in (or the session can be refreshed silently)? Skip the form.
   useEffect(() => {
@@ -55,7 +57,13 @@ export default function CrmLoginPage() {
         const r = await fetch("/api/crm/auth/refresh", { method: "POST", credentials: "include" }).catch(() => null);
         ok = Boolean(r?.ok);
       }
-      if (ok && !cancelled) router.replace(/^\/crm\/[^/]/.test(next) ? next : "/crm/dashboard");
+      if (cancelled) return;
+      if (ok) {
+        setPhase("redirecting");
+        router.replace(/^\/crm\/[^/]/.test(next) ? next : "/crm/dashboard");
+      } else {
+        setPhase("form");
+      }
     })();
     return () => {
       cancelled = true;
@@ -88,6 +96,7 @@ export default function CrmLoginPage() {
           }
 
           loginAs(data.role as CrmRole);
+          setPhase("redirecting");
           router.push(nextPath);
           return;
         } catch (clientErr: any) {
@@ -107,6 +116,7 @@ export default function CrmLoginPage() {
             const serverData = await serverRes.json();
             if (serverRes.ok && serverData.success) {
               loginAs(serverData.role as CrmRole);
+              setPhase("redirecting");
               router.push(nextPath);
               return;
             }
@@ -121,6 +131,7 @@ export default function CrmLoginPage() {
         }
 
         loginAs(role);
+        setPhase("redirecting");
         router.push(nextPath);
       }
     } catch (err: any) {
@@ -143,6 +154,27 @@ export default function CrmLoginPage() {
   const labelClass = "mb-1.5 block text-sm font-medium text-crm-ink";
   const iconClass = "pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-crm-muted";
   const devMode = !isFirebaseConfigured || forceBypass;
+
+  // Until we know whether a session exists, show a loader instead of a form that
+  // might disappear a second later. Also shown while opening the CRM after sign-in.
+  if (phase !== "form") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-crm-cream px-4" aria-busy="true">
+        <div className="flex flex-col items-center gap-5 text-center">
+          <BrandMark size={52} />
+          <LoaderCircle className="h-8 w-8 animate-spin text-crm-red" aria-hidden />
+          <div role="status">
+            <p className="crm-display text-lg text-crm-ink">
+              {phase === "checking" ? "Checking your session…" : "Opening the CRM…"}
+            </p>
+            <p className="mt-1 text-xs text-crm-muted">
+              {phase === "checking" ? "One moment, signing you in if you already have a session." : "Loading your workspace."}
+            </p>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="grid min-h-screen bg-crm-cream lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
