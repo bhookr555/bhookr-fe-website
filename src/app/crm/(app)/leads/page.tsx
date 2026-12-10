@@ -1,5 +1,6 @@
 "use client";
 
+import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import type { CrmRole } from "@/lib/crm/auth";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
@@ -299,7 +300,7 @@ export default function CrmLeadsPage() {
     }
 
     const { setPipelineStatusApi } = await import("@/lib/crm/pipeline");
-    const res = await setPipelineStatusApi(email, newStatus, role, { phone, leadId });
+    const res = await withBlockingLoader(setPipelineStatusApi(email, newStatus, role, { phone, leadId }));
     if (res.success) {
       toast.success(`Moved to ${meta.label}`, {
         description: name || email,

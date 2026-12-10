@@ -1,5 +1,6 @@
 "use client";
 
+import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
@@ -216,10 +217,12 @@ export default function LeadDetailPage() {
       return;
     }
     setActionError(null);
-    const res = await setPipelineStatusApi(email, newStatus, role, {
-      phone: lead?.phoneNumber,
-      leadId: lead?.id,
-    });
+    const res = await withBlockingLoader(
+      setPipelineStatusApi(email, newStatus, role, {
+        phone: lead?.phoneNumber,
+        leadId: lead?.id,
+      })
+    );
     if (!res.success) {
       setActionError(res.error || "Could not save, please try again");
       toast.error("Could not save, please try again");

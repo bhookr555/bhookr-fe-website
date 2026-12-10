@@ -1,5 +1,6 @@
 "use client";
 
+import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -67,12 +68,15 @@ export function ConvertModal({
     });
 
     // 2. Database update
-    const success = await setPipelineStatusApi(email, "converted", role, {
-      planType,
-      amount: amount ? Number(amount) : undefined,
-      paymentMethod,
-      notes: notes.trim() || undefined,
-    });
+    const success = await withBlockingLoader(
+      setPipelineStatusApi(email, "converted", role, {
+        planType,
+        amount: amount ? Number(amount) : undefined,
+        paymentMethod,
+        notes: notes.trim() || undefined,
+      }),
+      "Closing sale…"
+    );
     if (success) {
       onSuccess?.();
     }

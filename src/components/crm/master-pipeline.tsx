@@ -15,6 +15,7 @@
  * 7. Role read is synchronous (useMemo) — no extra render cycle
  */
 
+import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import {
@@ -424,16 +425,16 @@ export function MasterPipeline() {
 
   // Counts for each pipeline status represent ALL-TIME leads in that status
   // (so telecallers/owners see the entire pipeline at a glance).
-  // "all" count reflects the currently active date filter (e.g. today's total).
+  // "All" is the all-time total for the chosen source, so it matches the status chips.
   const counts = useMemo(() => {
-    const map: Record<PipelineStatus | "all", number> = { all: baseFilteredLeads.length, ...emptyStatusCounts() };
+    const map: Record<PipelineStatus | "all", number> = { all: allTimeSourceFilteredLeads.length, ...emptyStatusCounts() };
     for (const a of allTimeSourceFilteredLeads) {
       if (map[a.status] !== undefined) {
         map[a.status]++;
       }
     }
     return map;
-  }, [baseFilteredLeads.length, allTimeSourceFilteredLeads]);
+  }, [allTimeSourceFilteredLeads]);
 
   // ── VISIBLE rows — uses debouncedSearch and status chip ─────────────────
   // When a specific status chip is clicked (filter !== "all"), we show ALL-TIME leads in that status.
@@ -582,7 +583,7 @@ export function MasterPipeline() {
 
       // 2. Write to backend server (Firestore + Supabase leads table)
       try {
-        const res = await setPipelineStatusApi(email, newStatus, role, { phone, leadId });
+        const res = await withBlockingLoader(setPipelineStatusApi(email, newStatus, role, { phone, leadId }));
         if (res.success) {
           invalidatePipeline();
           toast.success(`Moved to ${meta.label}`, {
@@ -795,15 +796,13 @@ export function MasterPipeline() {
           <h2 className="mt-1.5 text-2xl text-crm-ink sm:text-[1.75rem]">
             {dashLoading ? (
               <InlineTextSkeleton width={220} />
-            ) : filter === "all" ? (
-              <>
-                <span className="tabular-nums">{visible.length}</span>
-                <span className="text-crm-muted"> of </span>
-                <span className="tabular-nums">{baseFilteredLeads.length}</span> leads
-              </>
             ) : (
+              // Selected filters' count, out of every lead (all sources, all time).
               <>
-                <span className="tabular-nums">{visible.length}</span> {activeStatusLabel} leads
+                <span className="tabular-nums">{visible.length.toLocaleString("en-IN")}</span>
+                {activeStatusLabel && <span> {activeStatusLabel}</span>}
+                <span className="text-crm-muted"> of </span>
+                <span className="tabular-nums">{annotatedLeads.length.toLocaleString("en-IN")}</span> leads
               </>
             )}
           </h2>

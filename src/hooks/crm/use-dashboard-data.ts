@@ -188,11 +188,11 @@ export function useDashboardData() {
   const query = useQuery<DashboardResponse, Error>({
     queryKey: CRM_QUERY_KEYS.dashboard,
     queryFn: () => fetchDashboard(false),
-    staleTime: 5 * 1000,              // 5s: refresh quickly when leads arrive
+    staleTime: CRM_POLL_MS,           // fresh for the hour; Refresh button / own edits reload at once
     gcTime: 10 * 60 * 1000,           // 10 min: keep in memory across navigations
     refetchInterval: CRM_POLL_MS,     // hourly background sync (own edits update instantly)
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,        // Refresh instantly when staff returns to CRM tab
+    refetchOnWindowFocus: false,       // no reload just for switching back to the tab
     refetchOnReconnect: true,          // Refresh instantly when network reconnects
     retry: 2,
     retryDelay: (i) => Math.min(1000 * 2 ** i, 10_000),
@@ -216,10 +216,10 @@ export function usePipelineData() {
   return useQuery<PipelineResponse, Error>({
     queryKey: CRM_QUERY_KEYS.pipeline,
     queryFn: fetchPipeline,
-    staleTime: 0,
+    staleTime: CRM_POLL_MS,
     gcTime: 5 * 60 * 1000,
     refetchInterval: CRM_POLL_MS, // hourly; own status/note changes update instantly
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     retry: 2,
   });
@@ -233,8 +233,9 @@ export function useLeads() {
   return useQuery<DashboardResponse, Error, GasDataSlice<LeadRow>>({
     queryKey: CRM_QUERY_KEYS.dashboard,
     queryFn: () => fetchDashboard(false),
-    staleTime: 2 * 60 * 1000,
+    staleTime: CRM_POLL_MS,
     gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     select: (data) => data.leads,
   });
@@ -244,8 +245,9 @@ export function useSubscriptions() {
   return useQuery<DashboardResponse, Error, GasDataSlice<SubscriptionRow>>({
     queryKey: CRM_QUERY_KEYS.dashboard,
     queryFn: () => fetchDashboard(false),
-    staleTime: 2 * 60 * 1000,
+    staleTime: CRM_POLL_MS,
     gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     select: (data) => data.subscriptions,
   });
@@ -255,8 +257,9 @@ export function useOrders() {
   return useQuery<DashboardResponse, Error, GasDataSlice<OrderRow>>({
     queryKey: CRM_QUERY_KEYS.dashboard,
     queryFn: () => fetchDashboard(false),
-    staleTime: 2 * 60 * 1000,
+    staleTime: CRM_POLL_MS,
     gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     select: (data) => data.orders,
   });
@@ -272,9 +275,9 @@ export function useActiveCustomers() {
       }
       return res.json();
     },
-    staleTime: 0,
+    staleTime: CRM_POLL_MS,
     refetchInterval: CRM_POLL_MS, // hourly (Google Sheet rarely changes)
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
   });
 }
