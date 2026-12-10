@@ -227,7 +227,7 @@ export default function LeadDetailPage() {
       setActionError(res.error || "Could not save, please try again");
       toast.error("Could not save, please try again");
     } else {
-      toast.success(`Status updated to ${effMeta.label}`);
+      toast.success(`Status updated to ${getStatusMeta(newStatus).label}`);
     }
   };
 
@@ -606,6 +606,8 @@ export default function LeadDetailPage() {
         <ConvertModal
           email={email}
           name={String(lead.name ?? "")}
+          leadId={lead.id}
+          phone={lead.phoneNumber}
           role={role}
           onClose={() => setConvertOpen(false)}
         />

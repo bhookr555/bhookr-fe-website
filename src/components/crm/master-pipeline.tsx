@@ -266,6 +266,7 @@ export function MasterPipeline() {
     email: string;
     name: string;
     leadId?: string;
+    phone?: string | number;
   } | null>(null);
   const [noteModalLead, setNoteModalLead] = useState<{
     email: string;
@@ -539,7 +540,7 @@ export function MasterPipeline() {
         return;
       }
       if (newStatus === "converted") {
-        setConvertingLead({ email, name, leadId });
+        setConvertingLead({ email, name, leadId, phone });
         return;
       }
 
@@ -1434,6 +1435,8 @@ export function MasterPipeline() {
         <ConvertModal
           email={convertingLead.email}
           name={convertingLead.name}
+          leadId={convertingLead.leadId}
+          phone={convertingLead.phone}
           role={role}
           onClose={() => setConvertingLead(null)}
           onSuccess={() => {

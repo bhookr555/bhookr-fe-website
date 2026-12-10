@@ -2,6 +2,9 @@ import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { META_LEAD_STATUS_VALUES } from "@/lib/crm/meta-leads";
+import { writePipelineStatus } from "@/lib/crm/pipeline-server";
+import { recordLeadAudit, type LeadAuditChange } from "@/lib/crm/lead-audit";
+import type { PipelineStatus } from "@/lib/crm/pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -45,14 +48,51 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   update.crm_updated_by = auth.email || auth.role || "staff";
   update.crm_updated_at = new Date().toISOString();
 
+  // Values before the change, for the audit log.
+  const { data: before } = await supabaseAdmin
+    .from("meta_leads")
+    .select("crm_status, crm_notes")
+    .eq("id", id)
+    .maybeSingle();
+
   const { data, error } = await supabaseAdmin
     .from("meta_leads")
     .update(update)
     .eq("id", id)
-    .select("id, crm_status, crm_notes, crm_updated_by, crm_updated_at")
+    .select("id, name, email, phone, crm_status, crm_notes, crm_updated_by, crm_updated_at")
     .maybeSingle();
 
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   if (!data) return NextResponse.json({ success: false, error: "Lead not found" }, { status: 404 });
-  return NextResponse.json({ success: true, lead: data });
+
+  // The Sales Dashboard reads statuses from crm_pipeline — keep it the same as this page.
+  if (update.crm_status) {
+    try {
+      await writePipelineStatus({
+        key: id,
+        leadId: id,
+        email: data.email,
+        phone: data.phone,
+        status: update.crm_status as PipelineStatus,
+        by: auth.role || "staff",
+      });
+    } catch (err) {
+      console.warn("[meta-leads] crm_pipeline sync failed:", err);
+    }
+  }
+  const changes: LeadAuditChange[] = [];
+  if (update.crm_status !== undefined) changes.push({ field: "status", oldValue: before?.crm_status ?? "new", newValue: update.crm_status });
+  if (update.crm_notes !== undefined) changes.push({ field: "meta_notes", oldValue: before?.crm_notes, newValue: update.crm_notes });
+  await recordLeadAudit(
+    req,
+    { email: auth.email, role: auth.role },
+    { key: id, leadId: id, source: "meta", name: data.name, email: data.email, phone: data.phone },
+    changes
+  );
+
+  const { name: _name, email: _email, phone: _phone, ...lead } = data;
+  void _name;
+  void _email;
+  void _phone;
+  return NextResponse.json({ success: true, lead });
 }

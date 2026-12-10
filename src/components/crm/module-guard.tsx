@@ -17,11 +17,18 @@ import { logoutCrm } from "@/lib/crm/auth";
 export function ModuleGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { access, isLoading, signedOut, isSuperAdmin, canView } = useCrmAccess();
+  const { access, isLoading, signedOut, isSuperAdmin, isSystemAdmin, canView } = useCrmAccess();
 
   const pageModule = moduleForPath(pathname);
   const allowed =
-    !!access && (pageModule === null ? true : pageModule === "people" ? isSuperAdmin : canView(pageModule));
+    !!access &&
+    (pageModule === null
+      ? true
+      : pageModule === "people"
+        ? isSuperAdmin
+        : pageModule === "lead_logs"
+          ? isSystemAdmin
+          : canView(pageModule));
   const firstAllowed = access ? CRM_MODULES.find((m) => canView(m.id)) : undefined;
 
   useEffect(() => {

@@ -3,6 +3,7 @@
 import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   IndianRupee,
   TriangleAlert,
@@ -11,8 +12,9 @@ import {
 import {
   PAYMENT_METHOD_OPTIONS,
   PLAN_TYPE_OPTIONS,
-  setPipelineStatus,
+  cleanPhoneKey,
   setPipelineStatusApi,
+  type PipelineEntry,
 } from "@/lib/crm/pipeline";
 import { CRM_QUERY_KEYS } from "@/hooks/crm/use-dashboard-data";
 import type { CrmRole } from "@/lib/crm/auth";
@@ -20,6 +22,9 @@ import type { CrmRole } from "@/lib/crm/auth";
 interface ConvertModalProps {
   email: string;
   name?: string;
+  /** Lead id + phone — the pipeline entry is keyed by leadId first, so these must be passed. */
+  leadId?: string;
+  phone?: string | number | null;
   role: CrmRole | null;
   onClose: () => void;
   onSuccess?: () => void;
@@ -28,6 +33,8 @@ interface ConvertModalProps {
 export function ConvertModal({
   email,
   name,
+  leadId,
+  phone,
   role,
   onClose,
   onSuccess,
@@ -48,39 +55,66 @@ export function ConvertModal({
     }
     if (!role) return;
 
-    const key = String(email ?? "").toLowerCase().trim();
+    const emailKey = String(email ?? "").toLowerCase().trim();
+    const pKey = cleanPhoneKey(phone);
+    const docKey = leadId || emailKey || pKey;
+    if (!docKey) {
+      toast.error("Could not save — this lead has no id, email or phone");
+      return;
+    }
+    const extras = {
+      leadId,
+      phone,
+      planType,
+      amount: amount ? Number(amount) : undefined,
+      paymentMethod,
+      notes: notes.trim() || undefined,
+    };
 
-    // 1. Optimistic React Query cache update (0ms response)
-    queryClient.setQueryData(CRM_QUERY_KEYS.pipeline, (old: any) => {
-      const data = old?.data ? { ...old.data } : {};
-      data[key] = {
-        ...data[key],
-        email: key,
-        status: "converted",
-        updatedAt: new Date().toISOString(),
+    // 1. Optimistic cache update under every key the dashboard looks up
+    //    (leadId first, then email, then phone) so the row flips immediately.
+    const previous = queryClient.getQueryData(CRM_QUERY_KEYS.pipeline);
+    queryClient.setQueryData(
+      CRM_QUERY_KEYS.pipeline,
+      (old: { data?: Record<string, PipelineEntry> } | undefined) => {
+      const data: Record<string, PipelineEntry> = old?.data ? { ...old.data } : {};
+      const oldEntry =
+        data[docKey] || (emailKey ? data[emailKey] : null) || (pKey ? data[pKey] : null);
+      const nowIso = new Date().toISOString();
+      const entry = {
+        ...oldEntry,
+        ...extras,
+        email: emailKey || pKey || docKey,
+        leadId: leadId || oldEntry?.leadId,
+        status: "converted" as const,
+        updatedAt: nowIso,
         updatedBy: role,
-        planType,
-        amount: amount ? Number(amount) : undefined,
-        paymentMethod,
-        notes: notes.trim() || undefined,
+        statusHistory: [
+          ...(oldEntry?.statusHistory ?? []),
+          { status: "converted" as const, changedBy: role, changedAt: nowIso },
+        ],
       };
+      if (leadId) data[leadId] = entry;
+      if (emailKey) data[emailKey] = { ...data[emailKey], ...entry };
+      if (pKey) data[pKey] = { ...data[pKey], ...entry };
       return { success: true, data };
     });
 
     // 2. Database update
-    const success = await withBlockingLoader(
-      setPipelineStatusApi(email, "converted", role, {
-        planType,
-        amount: amount ? Number(amount) : undefined,
-        paymentMethod,
-        notes: notes.trim() || undefined,
-      }),
+    const res = await withBlockingLoader(
+      setPipelineStatusApi(email, "converted", role, extras),
       "Closing sale…"
     );
-    if (success) {
+    if (res.success) {
       onSuccess?.();
+      onClose();
+    } else {
+      if (previous) queryClient.setQueryData(CRM_QUERY_KEYS.pipeline, previous);
+      setConfirming(false);
+      toast.error("Could not mark as converted", {
+        description: res.error || "Server rejected update",
+      });
     }
-    onClose();
   };
 
   return (
