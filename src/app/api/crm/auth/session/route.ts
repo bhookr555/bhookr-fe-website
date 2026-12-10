@@ -1,81 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { adminAuth } from "@/lib/firebase/admin";
 import logger from "@/lib/logger";
-
-import { signCrmRoleToken } from "@/lib/jwt-auth";
 import { lookupCrmRole } from "@/lib/crm/role-lookup";
+import { clearAuthCookies, createSession } from "@/lib/crm/session-server";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+/**
+ * POST /api/crm/auth/session   { token }   (Firebase ID token from the browser)
+ * Main CRM sign-in: the browser signs in with Firebase, sends the ID token,
+ * and we start a CRM session (httpOnly access + rotating refresh cookies).
+ * The Firebase token itself is not kept: the CRM runs on its own tokens.
+ */
 export async function POST(req: NextRequest) {
   try {
     const { token } = await req.json();
     if (!token) {
-      return NextResponse.json(
-        { success: false, error: "Missing authentication token" },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: "Missing authentication token" }, { status: 400 });
     }
-
     if (!adminAuth) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Firebase Admin is not configured. Local Dev Bypass must be used.",
-        },
+        { success: false, error: "Firebase Admin is not configured. Local Dev Bypass must be used." },
         { status: 503 }
       );
     }
 
-    // Verify token
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    const uid = decodedToken.uid;
-    const userEmail = String(decodedToken.email ?? "").toLowerCase().trim();
-
-    const role = await lookupCrmRole(uid, userEmail);
-
-    if (!role) {
+    const decoded = await adminAuth.verifyIdToken(token, true);
+    const email = String(decoded.email ?? "").toLowerCase().trim();
+    const role = await lookupCrmRole(decoded.uid, email);
+    if (!email || !role) {
       return NextResponse.json(
         { success: false, error: "No CRM access assigned to this account. Contact an administrator." },
         { status: 403 }
       );
     }
 
-    // Establish secure cookies
-    const cookieStore = await cookies();
-
-    // 1. HTTP-only session cookie for API routes (1 hour)
-    cookieStore.set("firebase-id-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 3600,
-      path: "/",
-    });
-
-    // 2. Signed HTTP-only cookie indicating the CRM role (for frontend routing and middleware)
-    const roleToken = await signCrmRoleToken({
-      role,
-      uid,
-      email: userEmail,
-    });
-
-    cookieStore.set("bhookr_crm_role", roleToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 3600,
-      path: "/",
-    });
-
-    logger.info(`CRM Staff login session established for ${decodedToken.email} (${role})`);
-
-    return NextResponse.json({ success: true, role });
+    const res = NextResponse.json({ success: true, role });
+    clearAuthCookies(res);
+    await createSession(req, res, { email, role });
+    logger.info(`CRM login for ${email} (${role})`);
+    return res;
   } catch (error) {
     logger.error("Failed to establish CRM staff session", error as Error);
-    const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json(
-      { success: false, error: `Session error: ${msg}` },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: "Sign-in failed. Please try again." }, { status: 401 });
   }
 }

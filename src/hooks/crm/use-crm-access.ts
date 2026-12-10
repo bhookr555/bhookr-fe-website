@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CrmAccess, CrmModule, PermissionLevel } from "@/lib/crm/permissions";
+import { setAccessExpiry } from "@/lib/crm/auth-client";
 
 export const CRM_ACCESS_QUERY_KEY = ["crm", "me"] as const;
 
@@ -15,8 +16,12 @@ export function useCrmAccess() {
     queryKey: CRM_ACCESS_QUERY_KEY,
     queryFn: async () => {
       const res = await fetch("/api/crm/me", { credentials: "include", cache: "no-store" });
-      if (!res.ok) return null;
+      // 401 = no session (already retried after a silent refresh). Anything else is a
+      // temporary problem: throw so React Query keeps the last known access and retries.
+      if (res.status === 401) return null;
+      if (!res.ok) throw new Error(`GET /api/crm/me failed (${res.status})`);
       const body = await res.json();
+      if (body.success) setAccessExpiry(body.accessExpiresAt);
       return body.success ? (body.access as CrmAccess) : null;
     },
     staleTime: 30_000,
@@ -30,6 +35,8 @@ export function useCrmAccess() {
   return {
     access,
     isLoading: query.isLoading,
+    /** True only when the server said there is no session (not on network errors). */
+    signedOut: query.isSuccess && query.data === null,
     isSuperAdmin: Boolean(access?.isSuperAdmin),
     level,
     canView: (module: CrmModule) => level(module) !== "none",

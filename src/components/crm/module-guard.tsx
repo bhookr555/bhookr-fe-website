@@ -17,7 +17,7 @@ import { logoutCrm } from "@/lib/crm/auth";
 export function ModuleGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { access, isLoading, isSuperAdmin, canView } = useCrmAccess();
+  const { access, isLoading, signedOut, isSuperAdmin, canView } = useCrmAccess();
 
   const pageModule = moduleForPath(pathname);
   const allowed =
@@ -26,13 +26,14 @@ export function ModuleGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!access) {
-      // No CRM access any more (deactivated / removed / session expired).
+    if (signedOut) {
+      // No CRM access any more (deactivated / removed / session ended).
       void logoutCrm().finally(() => router.replace("/crm"));
       return;
     }
+    if (!access) return;
     if (!allowed && firstAllowed && firstAllowed.href !== pathname) router.replace(firstAllowed.href);
-  }, [isLoading, access, allowed, firstAllowed, pathname, router]);
+  }, [isLoading, signedOut, access, allowed, firstAllowed, pathname, router]);
 
   if (isLoading || !access) return <ListPageSkeleton rows={8} />;
   if (allowed) return <>{children}</>;

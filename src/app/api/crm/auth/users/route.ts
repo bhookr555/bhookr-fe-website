@@ -1,3 +1,4 @@
+import { revokeSessionsFor } from "@/lib/crm/session-server";
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase/admin";
 import { collection } from "@/lib/db/docstore";
@@ -170,20 +171,18 @@ export async function POST(req: NextRequest) {
 
     // 4. CHANGE SELF PASSWORD (Any authorized caller)
     if (action === "change-self-password") {
-      // Find calling user UID from cookie token
-      const sessionToken = req.cookies.get("firebase-id-token")?.value;
-      if (!sessionToken) {
-        return NextResponse.json({ success: false, error: "Missing session token" }, { status: 401 });
+      // The caller is identified by their CRM access token (not a Firebase cookie).
+      if (!authStatus.email) {
+        return NextResponse.json({ success: false, error: "Not signed in" }, { status: 401 });
+      }
+      if (!newPassword || String(newPassword).length < 8) {
+        return NextResponse.json({ success: false, error: "Password must be at least 8 characters" }, { status: 400 });
       }
 
-      const decodedToken = await adminAuth.verifyIdToken(sessionToken);
-      const callerUid = decodedToken.uid;
-
-      if (!newPassword) {
-        return NextResponse.json({ success: false, error: "Missing new password" }, { status: 400 });
-      }
-
+      const callerUid = (await adminAuth.getUserByEmail(authStatus.email)).uid;
       await adminAuth.updateUser(callerUid, { password: newPassword });
+      // Sign out every other device; this one stays signed in.
+      await revokeSessionsFor(authStatus.email, "password_changed", authStatus.sid);
 
       logger.info(`CRM User changed self password for UID: ${callerUid}`);
       return NextResponse.json({ success: true });

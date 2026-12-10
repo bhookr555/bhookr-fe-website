@@ -22,7 +22,6 @@ import {
   CRM_ROLES,
   CRM_DEMO_PASSWORD,
   loginAs,
-  getCurrentRole,
   type CrmRole,
 } from "@/lib/crm/auth";
 
@@ -37,12 +36,30 @@ export default function CrmLoginPage() {
 
   const forceBypass = false; // Disable local bypass mode
 
-  // If already logged in, redirect directly to dashboard
+  // Where to go after signing in (only CRM pages), and why we're here.
+  const [nextPath, setNextPath] = useState("/crm/dashboard");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Already signed in (or the session can be refreshed silently)? Skip the form.
   useEffect(() => {
-    const currentRole = getCurrentRole();
-    if (currentRole) {
-      router.push("/crm/dashboard");
-    }
+    const params = new URLSearchParams(window.location.search);
+    const next = params.get("next") || "";
+    if (/^\/crm\/[^/]/.test(next) && !next.startsWith("//")) setNextPath(next);
+    if (params.get("expired") === "1") setNotice("Your session ended. Please sign in again.");
+
+    let cancelled = false;
+    (async () => {
+      const me = await fetch("/api/crm/me", { credentials: "include", cache: "no-store" }).catch(() => null);
+      let ok = Boolean(me?.ok);
+      if (!ok && me?.status === 401 && params.get("expired") !== "1") {
+        const r = await fetch("/api/crm/auth/refresh", { method: "POST", credentials: "include" }).catch(() => null);
+        ok = Boolean(r?.ok);
+      }
+      if (ok && !cancelled) router.replace(/^\/crm\/[^/]/.test(next) ? next : "/crm/dashboard");
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -71,7 +88,7 @@ export default function CrmLoginPage() {
           }
 
           loginAs(data.role as CrmRole);
-          router.push("/crm/dashboard");
+          router.push(nextPath);
           return;
         } catch (clientErr: any) {
           // If client-side network failed (e.g. adblocker, corporate firewall, DNS),
@@ -90,7 +107,7 @@ export default function CrmLoginPage() {
             const serverData = await serverRes.json();
             if (serverRes.ok && serverData.success) {
               loginAs(serverData.role as CrmRole);
-              router.push("/crm/dashboard");
+              router.push(nextPath);
               return;
             }
             throw new Error(serverData.error || "Authentication failed. Please check credentials.");
@@ -104,7 +121,7 @@ export default function CrmLoginPage() {
         }
 
         loginAs(role);
-        router.push("/crm/dashboard");
+        router.push(nextPath);
       }
     } catch (err: any) {
       console.error("Login failed:", err);
@@ -272,6 +289,12 @@ export default function CrmLoginPage() {
                   </div>
                 </div>
 
+                {notice && !error && (
+                  <div role="status" className="flex items-start gap-2.5 rounded-crm border border-crm-line bg-crm-cream px-3 py-2.5 text-sm text-crm-ink-soft">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    {notice}
+                  </div>
+                )}
                 {error && (
                   <div
                     role="alert"
