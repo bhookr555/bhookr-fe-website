@@ -39,6 +39,17 @@ export async function POST(request: NextRequest) {
 
     const subscriptionData = subscriptionDoc.data;
 
+    // Only a paid order can activate a subscription.
+    const orderDoc = await collection("app_orders").get(String(orderId));
+    const order = (orderDoc?.data ?? null) as Record<string, unknown> | null;
+    if (!order || order.status !== "PAID" || (order.userId && order.userId !== user.uid)) {
+      logger.warn('Activation refused: order not paid', { orderId, userId: user.uid, orderStatus: order?.status });
+      return NextResponse.json(
+        { error: "Payment not confirmed for this order" },
+        { status: 402 }
+      );
+    }
+
     // Check if already active
     if (subscriptionData.status === 'active') {
       logger.info('Subscription already active', { 

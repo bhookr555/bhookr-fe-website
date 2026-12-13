@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeCrmStaff } from "@/lib/api-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { collection } from "@/lib/db/docstore";
 import type { SubscriptionRow } from "@/lib/crm/subscriptions";
 
 export const dynamic = "force-dynamic";
+
+/** The app_orders fields used to prove a subscription was paid. */
+interface PaidOrder {
+  status?: string;
+  orderType?: string;
+  customerEmail?: string;
+  amount?: number;
+  paidAt?: string | { toDate(): Date } | null;
+  razorpayData?: { paymentId?: string; method?: string };
+}
 
 function mapSupabaseSubscriptionToRow(row: Record<string, any>): SubscriptionRow {
   return {
@@ -99,9 +110,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // This endpoint is called from the customer's browser after checkout, so nothing in the
+    // body is trusted for payment. The order must exist, be a PAID subscription order, and
+    // belong to this email; the payment fields below come from the order, not the request.
+    const orderDoc = await collection("app_orders").get(String(orderId));
+    const order = (orderDoc?.data ?? null) as PaidOrder | null;
+    const orderEmail = String(order?.customerEmail || "").trim().toLowerCase();
+    if (
+      !order ||
+      order.status !== "PAID" ||
+      order.orderType !== "subscription" ||
+      orderEmail !== String(email).trim().toLowerCase()
+    ) {
+      return NextResponse.json(
+        { success: false, error: "No paid subscription order found for this order" },
+        { status: 400 }
+      );
+    }
+    const paidAt =
+      order.paidAt && typeof order.paidAt === "object" ? order.paidAt.toDate().toISOString() : order.paidAt;
+
     const subRecord = {
       order_id: String(orderId),
-      transaction_id: body.transactionId ? String(body.transactionId) : null,
+      transaction_id: order.razorpayData?.paymentId ? String(order.razorpayData.paymentId) : null,
       name: String(name || "Subscriber"),
       email: String(email).trim().toLowerCase(),
       phone_number: body.phoneNumber ? String(body.phoneNumber) : null,
@@ -117,17 +148,17 @@ export async function POST(req: NextRequest) {
       plan: Array.isArray(body.plan) ? body.plan.join(", ") : (body.plan || null),
       subscription_start_date: body.subscriptionStartDate || null,
       subscription_end_date: body.subscriptionEndDate || null,
-      status: body.status || "active",
+      status: "active",
       delivery_full_name: body.deliveryFullName || body.name || null,
       delivery_phone: body.deliveryPhone || body.phoneNumber || null,
       delivery_address: body.deliveryAddress || null,
       delivery_city: body.deliveryCity || null,
       delivery_state: body.deliveryState || null,
       delivery_pin_code: body.deliveryPinCode || null,
-      payment_status: body.paymentStatus || "success",
-      amount_paid: body.amountPaid ? Number(body.amountPaid) : null,
-      payment_method: body.paymentMethod || null,
-      payment_timestamp: body.paymentTimestamp || new Date().toISOString(),
+      payment_status: "success",
+      amount_paid: Number(order.amount) || null,
+      payment_method: order.razorpayData?.method || body.paymentMethod || null,
+      payment_timestamp: paidAt || new Date().toISOString(),
       created_at: new Date().toISOString(),
     };
 
