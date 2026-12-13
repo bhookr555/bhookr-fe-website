@@ -154,13 +154,12 @@ export async function executeCompensation(
 export async function createSubscriptionWithRollback(
   orderId: string,
   subscriptionData: any,
-  invoiceData: any
+  _invoiceData: any
 ): Promise<{ success: boolean; subscription?: any; error?: string }> {
   const transactionId = `subscription-${orderId}-${Date.now()}`;
   const compensations: CompensationAction[] = [];
   
   let subscription: any = null;
-  let googleSheetsSuccess = false;
   
   try {
     // Step 1: Create subscription in Firestore
@@ -187,80 +186,14 @@ export async function createSubscriptionWithRollback(
       },
     });
     
-    // Step 2: Submit to Google Sheets (truly non-blocking, best effort)
-    // Fire and forget - don't await to prevent blocking subscription creation
-    (async () => {
-      try {
-        logger.info('[Saga] Step 2: Syncing subscription to database (background)', { transactionId });
-        await recordTransaction(transactionId, 'google_sheets', {
-          orderId,
-          email: subscriptionData.userEmail,
-        });
-        
-        const { submitSubscriptionToSheet } = await import('@/lib/google-sheets');
-        
-        // Prepare subscription data for Google Sheets
-        const sheetData = {
-          name: subscriptionData.personalInfo?.fullName || '',
-          email: subscriptionData.userEmail || '',
-          phoneNumber: subscriptionData.personalInfo?.phoneNumber || '',
-          age: subscriptionData.personalInfo?.age || 0,
-          gender: subscriptionData.physicalInfo?.gender || '',
-          height: subscriptionData.physicalInfo?.height || 0,
-          weight: subscriptionData.physicalInfo?.weight || 0,
-          goal: subscriptionData.goalSelection?.goal || '',
-          diet: subscriptionData.dietSelection?.dietType || '',
-          foodPreference: subscriptionData.foodPreferenceSelection?.foodPreference || '',
-          physicalState: subscriptionData.activityAndDuration?.activityLevel || '',
-          subscriptionType: subscriptionData.activityAndDuration?.duration || '',
-          plan: subscriptionData.planSelection?.selectedMeals || [],
-          subscriptionStartDate: subscriptionData.startDate?.toISOString() || new Date().toISOString(),
-          paymentStatus: 'success' as const,
-          transactionId: invoiceData.paymentId || '',
-          orderId: orderId,
-          amountPaid: invoiceData.totalAmount || 0,
-          paymentMethod: 'online',
-          paymentTimestamp: new Date().toISOString(),
-        };
-        
-        await submitSubscriptionToSheet(sheetData);
-        googleSheetsSuccess = true;
-        
-        await markTransactionCompleted(transactionId, 'google_sheets');
-        
-        logger.info('[Saga] Google Sheets sync successful', { transactionId });
-      } catch (sheetsError) {
-        // Google Sheets failure is non-critical, log but don't rollback
-        logger.warn('[Saga] Google Sheets sync failed (non-critical)', {
-          error: sheetsError instanceof Error ? sheetsError.message : 'Unknown error',
-          transactionId,
-        });
-        
-        // Store error for manual retry
-        {
-          try {
-            await collection('failed_google_sheets_syncs').add({
-                orderId,
-                subscriptionId: subscription.id,
-                error: sheetsError instanceof Error ? sheetsError.message : 'Unknown error',
-                retryCount: 0,
-                createdAt: new Date(),
-                status: 'pending_retry',
-              });
-          } catch (dbError) {
-            logger.error('[Saga] Failed to store retry record', dbError as Error);
-          }
-        }
-      }
-    })().catch(err => {
-      // Catch any unhandled promise rejection to prevent crashes
-      logger.error('[Saga] Unhandled error in Google Sheets background sync', err as Error);
-    });
-    
+    // No "paid" record here. This runs BEFORE the customer pays, so the subscription is
+    // only "pending". The subscriptions table / Subscriptions sheet are written by
+    // /api/payment/razorpay/verify once Razorpay's payment signature has been verified.
+    // (Writing them here used to record unpaid orders as "payment success".)
+
     logger.info('[Saga] Subscription creation saga completed successfully', {
       transactionId,
       subscriptionId: subscription.id,
-      googleSheetsSuccess,
     });
     
     return {
