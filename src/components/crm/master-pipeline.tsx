@@ -49,6 +49,7 @@ import {
   Flame,
   Globe,
   History,
+  Database,
   Inbox,
   Layers,
   Mail,
@@ -72,7 +73,7 @@ import {
   metaPlatformOf,
   type LeadRow,
 } from "@/lib/crm/leads";
-import { deduplicateAndMergeLeads, getMergedLeadsCached, type MergedLeadRow } from "@/lib/crm/leads-aggregator";
+import { deduplicateAndMergeLeads, getMergedLeadsCached, normalizeEmail, normalizePhone, type MergedLeadRow } from "@/lib/crm/leads-aggregator";
 import { type SubscriptionRow } from "@/lib/crm/subscriptions";
 import {
   PIPELINE_STATUSES,
@@ -151,6 +152,13 @@ function localDateString(input: Date | string | number | null | undefined): stri
 const formatLeadTimestamp = formatTimestamp;
 
 // ── MasterPipeline ────────────────────────────────────────────────────────────
+
+const SOURCE_OPTIONS = [
+  { key: "all", label: "All sources", icon: Layers },
+  { key: "website", label: "Website", icon: Globe },
+  { key: "client_form", label: "Google Form", icon: ClipboardList },
+  { key: "meta", label: "Meta Ads", icon: Megaphone },
+] as const;
 
 export function MasterPipeline() {
   // ── Role (synchronous, no useEffect) ─────────────────────────────────────
@@ -300,6 +308,36 @@ export function MasterPipeline() {
     return getMergedLeadsCached(websiteRows, clientFormRows, metaRows);
   }, [dashData]);
 
+  // Raw records (before merging), all sources and all time, and how many distinct
+  // phone numbers / emails they hold. Same phone and email rules as the merge.
+  const rawStats = useMemo(() => {
+    const website = Array.isArray(dashData?.leads?.rows) ? dashData.leads.rows : [];
+    const googleForm = Array.isArray(dashData?.clientForm?.rows) ? dashData.clientForm.rows : [];
+    const meta = Array.isArray(dashData?.metaAds?.rows) ? dashData.metaAds.rows : [];
+    const phones = new Set<string>();
+    const emails = new Set<string>();
+    let noPhone = 0;
+    let noEmail = 0;
+    for (const r of [...website, ...googleForm, ...meta] as LeadRow[]) {
+      const p = normalizePhone(r.phoneNumber);
+      if (p.length === 10) phones.add(p);
+      else noPhone++;
+      const e = normalizeEmail(r.email);
+      if (e.includes("@") && !e.endsWith("@bhookr.lead")) emails.add(e);
+      else noEmail++;
+    }
+    return {
+      total: website.length + googleForm.length + meta.length,
+      website: website.length,
+      googleForm: googleForm.length,
+      meta: meta.length,
+      phones: phones.size,
+      emails: emails.size,
+      noPhone,
+      noEmail,
+    };
+  }, [dashData]);
+
   const subs = useMemo<SubscriptionRow[]>(() => {
     if (!dashData?.subscriptions?.rows) return [];
     return Array.isArray(dashData.subscriptions.rows) ? dashData.subscriptions.rows : [];
@@ -443,7 +481,9 @@ export function MasterPipeline() {
   const visible = useMemo(() => {
     // If a specific status is chosen, pull from allTimeSourceFilteredLeads so telecallers see all leads in that stage.
     // If 'all' is chosen, respect baseFilteredLeads (which applies dateMode).
-    const sourcePool = filter === "all" ? baseFilteredLeads : allTimeSourceFilteredLeads;
+    // Typing in search also looks across all time, so any lead (or lead ID) can be found.
+    const sourcePool =
+      filter === "all" && !debouncedSearch.trim() ? baseFilteredLeads : allTimeSourceFilteredLeads;
 
     const matching = sourcePool.filter((a) => {
       if (filter !== "all" && a.status !== filter) return false;
@@ -455,6 +495,8 @@ export function MasterPipeline() {
         const clean10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
 
         const haystack = [
+          a.lead.leadCode,
+          ...((a.lead as MergedLeadRow).earlierSubmissions ?? []).map((sub) => sub.leadCode),
           a.lead.name,
           a.lead.email,
           rawPhone,
@@ -916,62 +958,34 @@ export function MasterPipeline() {
         </div>
       )}
 
+      {/* ── Raw lead counts ─────────────────────────────────────────────── */}
+      <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3 sm:px-6">
+        <RawKpi
+          icon={Database}
+          label="Raw leads"
+          loading={dashLoading}
+          value={rawStats.total}
+          hint={`${rawStats.website.toLocaleString("en-IN")} website · ${rawStats.googleForm.toLocaleString("en-IN")} Google Form · ${rawStats.meta.toLocaleString("en-IN")} Meta`}
+        />
+        <RawKpi
+          icon={Phone}
+          label="Grouped by phone"
+          loading={dashLoading}
+          value={rawStats.phones}
+          hint={`unique numbers · ${rawStats.noPhone.toLocaleString("en-IN")} records without a valid phone`}
+        />
+        <RawKpi
+          icon={Mail}
+          label="Grouped by email"
+          loading={dashLoading}
+          value={rawStats.emails}
+          hint={`unique emails · ${rawStats.noEmail.toLocaleString("en-IN")} records without an email`}
+        />
+      </div>
+
       {/* ── Filters ────────────────────────────────────────────────────── */}
       <div className="space-y-4 border-t border-crm-line bg-crm-cream/50 px-5 py-4 sm:px-6">
-        {/* Source */}
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-crm-muted">Source</span>
-          <div className="inline-flex rounded-crm border border-crm-line bg-crm-surface p-0.5" role="tablist">
-            {(
-              [
-                { key: "all", label: "All leads", icon: Layers },
-                { key: "website", label: "Website", icon: Globe },
-                { key: "client_form", label: "Google Form", icon: ClipboardList },
-                { key: "meta", label: "Meta Ads", icon: Megaphone },
-              ] as const
-            ).map(({ key, label, icon: Icon }) => {
-              const active = sourceFilter === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSourceFilter(key as LeadSourceFilter)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-crm)-2px)] px-3 text-xs font-medium transition-colors ${
-                    active ? "bg-crm-ink text-white" : "text-crm-ink-soft hover:bg-crm-cream-deep hover:text-crm-ink"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Status chips */}
-        <div className="flex flex-wrap gap-1.5">
-          <FilterChip
-            active={filter === "all"}
-            onClick={() => setFilter("all")}
-            icon={Layers}
-            label="All"
-            count={counts.all}
-          />
-          {PIPELINE_STATUSES.map((s) => (
-            <FilterChip
-              key={s.value}
-              active={filter === s.value}
-              onClick={() => setFilter(s.value)}
-              icon={STATUS_ICON[s.value]}
-              label={s.shortLabel}
-              count={counts[s.value]}
-            />
-          ))}
-        </div>
-
-        {/* Search + date + quick filters + sort */}
+        {/* Search + source + status + date + quick filters + sort */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
             <Search
@@ -982,10 +996,37 @@ export function MasterPipeline() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, email, phone, city…"
+              placeholder="Search lead ID, name, email, phone, city…"
               className="h-10 w-full rounded-crm border border-crm-line bg-crm-surface pl-9 pr-3 text-sm text-crm-ink placeholder:text-crm-muted/70 focus:border-crm-ink focus:outline-none focus:ring-2 focus:ring-crm-ink/10"
             />
           </div>
+
+          <SelectBox
+            icon={SOURCE_OPTIONS.find((o) => o.key === sourceFilter)?.icon ?? Layers}
+            value={sourceFilter}
+            onChange={(v) => setSourceFilter(v as LeadSourceFilter)}
+            ariaLabel="Source"
+          >
+            {SOURCE_OPTIONS.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </SelectBox>
+
+          <SelectBox
+            icon={(filter === "all" ? Layers : STATUS_ICON[filter] ?? Layers) as IconType}
+            value={filter}
+            onChange={(v) => setFilter(v as PipelineStatus | "all")}
+            ariaLabel="Status"
+          >
+            <option value="all">All statuses ({counts.all.toLocaleString("en-IN")})</option>
+            {PIPELINE_STATUSES.map((st) => (
+              <option key={st.value} value={st.value}>
+                {st.shortLabel} ({counts[st.value].toLocaleString("en-IN")})
+              </option>
+            ))}
+          </SelectBox>
 
           <SelectBox
             icon={CalendarDays}
@@ -1239,6 +1280,11 @@ export function MasterPipeline() {
                                 </button>
                               )}
                             </div>
+                            {a.lead.leadCode && (
+                              <p className="font-mono text-[11px] text-crm-muted" title="Lead ID">
+                                {a.lead.leadCode}
+                              </p>
+                            )}
                             {isCompleted ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-crm-ink-soft">
                                 <CircleCheck className="h-3.5 w-3.5" aria-hidden />
@@ -1505,40 +1551,30 @@ function initialsOf(name: unknown): string {
     .join("");
 }
 
-function FilterChip({
-  active,
-  onClick,
+function RawKpi({
   icon: Icon,
   label,
-  count,
+  value,
+  hint,
+  loading,
 }: {
-  active: boolean;
-  onClick: () => void;
-  icon: IconType;
+  icon: React.ComponentType<{ className?: string }>;
   label: string;
-  count: number;
+  value: number;
+  hint: string;
+  loading: boolean;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-crm border px-2.5 text-xs font-medium transition-colors ${
-        active
-          ? "border-crm-ink bg-crm-ink text-white"
-          : "border-crm-line bg-crm-surface text-crm-ink-soft hover:border-crm-ink hover:text-crm-ink"
-      }`}
-    >
-      <Icon className="h-3.5 w-3.5" aria-hidden />
-      <span>{label}</span>
-      <span
-        className={`min-w-5 rounded-[3px] px-1 text-center text-[10px] font-semibold tabular-nums ${
-          active ? "bg-crm-red text-white" : "bg-crm-cream-deep text-crm-ink-soft"
-        }`}
-      >
-        {count}
-      </span>
-    </button>
+    <div className="rounded-crm border border-crm-line bg-crm-surface p-4">
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-crm-muted">{label}</p>
+        <Icon className="h-4 w-4 text-crm-muted" aria-hidden />
+      </div>
+      <div className="mt-2 text-2xl font-semibold tabular-nums text-crm-ink">
+        {loading ? <InlineTextSkeleton width={80} /> : value.toLocaleString("en-IN")}
+      </div>
+      <p className="mt-1 text-xs text-crm-muted">{loading ? "\u00a0" : hint}</p>
+    </div>
   );
 }
 
