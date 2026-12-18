@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 function mapSupabaseLead(row: Record<string, any>, source: "website" | "client_form"): LeadRow {
   return {
     id: row.id,
+    leadCode: row.lead_code || undefined,
     sessionId: row.session_id,
     timestamp: row.created_at,
     name: row.name || "Lead",
@@ -50,6 +51,7 @@ function mapMetaLead(row: MetaLeadRow): LeadRow {
   const platform: "facebook" | "instagram" = row.platform === "instagram" ? "instagram" : "facebook";
   return {
     id: row.id,
+    leadCode: row.lead_code || undefined,
     timestamp: row.meta_created_at || row.created_at,
     name: row.name || "Meta lead",
     email: row.email || "",

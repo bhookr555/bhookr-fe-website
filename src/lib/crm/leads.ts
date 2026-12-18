@@ -5,6 +5,8 @@
 
 export interface LeadRow {
   id?: string;
+  /** Readable id set by the database, e.g. BHK-W-261218-00123 (see migrations/20261218_lead_codes.sql). */
+  leadCode?: string;
   sessionId?: string;
   timestamp: string | number;
   name: string;

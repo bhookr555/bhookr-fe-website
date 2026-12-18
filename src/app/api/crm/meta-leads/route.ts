@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
 
   if (search) {
     const digits = search.replace(/\D/g, "");
-    const ors = [`name.ilike.%${search}%`, `email.ilike.%${search}%`, `city.ilike.%${search}%`, `campaign_name.ilike.%${search}%`];
+    const ors = [`name.ilike.%${search}%`, `email.ilike.%${search}%`, `city.ilike.%${search}%`, `campaign_name.ilike.%${search}%`, `lead_code.ilike.%${search}%`];
     if (digits.length >= 3) ors.push(`phone.ilike.%${digits}%`);
     query = query.or(ors.join(","));
   }

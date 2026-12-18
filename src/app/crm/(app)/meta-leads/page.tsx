@@ -204,7 +204,7 @@ export default function MetaLeadsPage() {
               type="search"
               value={search}
               onChange={(e) => { setSearch(e.target.value); resetPage(); }}
-              placeholder="Name, phone, email, city…"
+              placeholder="Lead ID, name, phone, email, city…"
               className="h-10 w-full rounded-crm border border-crm-line bg-crm-surface pl-9 pr-3 text-sm text-crm-ink placeholder:text-crm-muted/70 focus:border-crm-ink focus:outline-none focus:ring-2 focus:ring-crm-ink/10"
             />
           </div>
@@ -310,6 +310,7 @@ export default function MetaLeadsPage() {
                     <Cell className="text-xs tabular-nums text-crm-muted">{(page - 1) * pageSize + i + 1}</Cell>
                     <Cell>
                       <div className="font-semibold text-crm-ink">{row.name || "Unnamed lead"}</div>
+                      {row.lead_code && <div className="font-mono text-[11px] text-crm-muted" title="Lead ID">{row.lead_code}</div>}
                       <div className="mt-0.5 text-[11px] text-crm-muted">{[row.email, row.city].filter(Boolean).join(" · ") || "—"}</div>
                       <button
                         type="button"
@@ -573,7 +574,7 @@ function LeadDrawer({
           </Block>
 
           <p className="font-mono text-[10px] text-crm-muted">
-            Meta lead ID {lead.leadgen_id} · via {lead.received_via}
+            {lead.lead_code ? `Lead ID ${lead.lead_code} · ` : ""}Meta lead ID {lead.leadgen_id} · via {lead.received_via}
           </p>
         </div>
       </aside>

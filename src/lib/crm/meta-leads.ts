@@ -29,6 +29,8 @@ export type MetaPlatform = "facebook" | "instagram";
 
 export interface MetaLeadRow {
   id: string;
+  /** Readable id, e.g. BHK-M-261218-00123. */
+  lead_code: string | null;
   leadgen_id: string;
   form_id: string | null;
   form_name: string | null;
