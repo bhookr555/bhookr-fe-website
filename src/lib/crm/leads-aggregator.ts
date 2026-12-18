@@ -284,7 +284,7 @@ export function deduplicateAndMergeLeads(
       name: extractLeadName(raw) || raw.name || "Lead",
       timestamp: extractLeadTimestamp(raw) || raw.timestamp || "",
       leadSource: "website",
-      allSources: ["Website Lead"],
+      allSources: [raw.manualChannel ? "Added in CRM" : "Website Lead"],
       isRepeat: Boolean(raw.isRepeat || raw.is_repeat),
       firstLeadId: raw.firstLeadId || raw.first_lead_id || null,
       formStatus: raw.formStatus || raw.form_status,
@@ -511,6 +511,8 @@ export function deduplicateAndMergeLeads(
           sources.add("Google Form Lead");
         } else if (sub.leadSource === "meta") {
           sources.add("Meta Lead");
+        } else if (sub.manualChannel) {
+          sources.add("Added in CRM");
         } else {
           sources.add("Website Lead");
         }
@@ -518,6 +520,11 @@ export function deduplicateAndMergeLeads(
       merged.allSources = Array.from(sources);
       const metaSub = cycle.find((c) => c.metaPlatform);
       if (metaSub) merged.metaPlatform = metaSub.metaPlatform;
+      const manualSub = cycle.find((c) => c.manualChannel);
+      if (manualSub) {
+        merged.manualChannel = manualSub.manualChannel;
+        merged.addedBy = manualSub.addedBy;
+      }
       if (sources.has("Meta Lead") && sources.size === 1) {
         merged.leadSource = "meta";
       } else if (sources.has("Website Lead") && sources.has("Google Form Lead")) {

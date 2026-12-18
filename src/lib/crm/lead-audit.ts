@@ -13,13 +13,14 @@ export type LeadAuditField =
   | "amount"
   | "payment_method"
   | "note"
-  | "meta_notes";
+  | "meta_notes"
+  | "lead_created";
 
 export interface LeadAuditChange {
   field: LeadAuditField;
   oldValue?: unknown;
   newValue?: unknown;
-  action?: "update" | "note_added" | "reset";
+  action?: "update" | "note_added" | "reset" | "created";
 }
 
 export interface LeadAuditTarget {
@@ -59,7 +60,7 @@ export async function recordLeadAudit(
 ): Promise<void> {
   // Notes are always recorded; other fields only when the value really changed.
   const rows = changes
-    .filter((c) => c.action === "note_added" || str(c.oldValue) !== str(c.newValue))
+    .filter((c) => c.action === "note_added" || c.action === "created" || str(c.oldValue) !== str(c.newValue))
     .map((c) => ({
       lead_key: lead.key,
       lead_id: lead.leadId || null,

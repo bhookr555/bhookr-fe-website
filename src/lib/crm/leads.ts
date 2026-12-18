@@ -42,6 +42,10 @@ export interface LeadRow {
   leadSource?: "website" | "client_form" | "meta" | "both";
   /** Meta Lead Ads only: which app the instant form was filled in. */
   metaPlatform?: "facebook" | "instagram";
+  /** Added by hand in the CRM: how they reached us (walk_in, phone_call, …). */
+  manualChannel?: string;
+  /** Added by hand in the CRM: email of the CRM user who added it. */
+  addedBy?: string;
 }
 
 export interface LeadsApiResponse {
@@ -188,6 +192,13 @@ export function isMetaLead(lead: SourceTagged | null | undefined): boolean {
   if (!lead) return false;
   if (lead.leadSource === "meta") return true;
   return Array.isArray(lead.allSources) && lead.allSources.includes("Meta Lead");
+}
+
+/** True for leads added by hand from the CRM's "Add lead" form (or merged with one). */
+export function isManualLead(lead: SourceTagged | null | undefined): boolean {
+  if (!lead) return false;
+  if (lead.manualChannel) return true;
+  return Array.isArray(lead.allSources) && lead.allSources.includes("Added in CRM");
 }
 
 /** "facebook" | "instagram" for Meta leads, otherwise null. */

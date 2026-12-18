@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
@@ -23,12 +23,16 @@ import {
   Megaphone,
   UserCog,
   History as HistoryIcon,
+  Plus,
   X,
 } from "lucide-react";
 import type { CrmRole } from "@/lib/crm/auth";
 import { BrandMark } from "@/components/crm/brand-mark";
 import type { CrmModule, RestrictedPage } from "@/lib/crm/permissions";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
+import { useRefreshDashboard } from "@/hooks/crm/use-dashboard-data";
+import { AddLeadModal } from "@/components/crm/add-lead-modal";
+import { LEAD_ADDED_EVENT } from "@/lib/crm/manual-lead";
 
 interface NavItem {
   /** "people" = super admin only; "lead_logs" = system admin only. */
@@ -64,7 +68,25 @@ export function CrmSidebar({
   onCloseMobile,
 }: CrmSidebarProps) {
   const pathname = usePathname();
-  const { access, isSuperAdmin, isSystemAdmin, level } = useCrmAccess();
+  const router = useRouter();
+  const { access, isSuperAdmin, isSystemAdmin, level, canEdit } = useCrmAccess();
+  const refreshDashboard = useRefreshDashboard();
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const closeAddLead = useCallback(() => setAddLeadOpen(false), []);
+  const canAddLead = Boolean(access) && canEdit("dashboard");
+
+  // After adding a lead: reload dashboard data and show the new lead on the Sales Dashboard.
+  const handleLeadAdded = useCallback(
+    (leadCode: string | null) => {
+      if (pathname === "/crm/dashboard") {
+        window.dispatchEvent(new CustomEvent(LEAD_ADDED_EVENT, { detail: { leadCode } }));
+        return;
+      }
+      refreshDashboard.mutate(undefined);
+      router.push(leadCode ? `/crm/dashboard?q=${encodeURIComponent(leadCode)}` : "/crm/dashboard");
+    },
+    [pathname, refreshDashboard, router]
+  );
 
   // Esc closes the mobile drawer
   useEffect(() => {
@@ -127,6 +149,22 @@ export function CrmSidebar({
         </div>
 
         <nav className="crm-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
+          {canAddLead && (
+            <button
+              type="button"
+              onClick={() => {
+                setAddLeadOpen(true);
+                onCloseMobile?.();
+              }}
+              title={rail ? "Add lead" : undefined}
+              className={`mb-5 flex h-10 w-full items-center justify-center gap-2 rounded-crm bg-crm-red text-sm font-semibold text-white transition-colors hover:bg-crm-red-hover ${
+                rail ? "md:px-0" : ""
+              }`}
+            >
+              <Plus className="h-[18px] w-[18px] shrink-0" aria-hidden />
+              <span className={rail ? "md:sr-only" : ""}>Add lead</span>
+            </button>
+          )}
           <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-cream/40 ${rail ? "md:hidden" : ""}`}>
             Workspace
           </p>
@@ -202,6 +240,15 @@ export function CrmSidebar({
           <span className={`hidden ${rail ? "md:inline" : ""}`}>v0.1</span>
         </div>
       </aside>
+
+      {canAddLead && (
+        <AddLeadModal
+          open={addLeadOpen}
+          role={access?.role ?? null}
+          onClose={closeAddLead}
+          onCreated={handleLeadAdded}
+        />
+      )}
     </>
   );
 }

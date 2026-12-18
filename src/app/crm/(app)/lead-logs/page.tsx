@@ -297,7 +297,7 @@ export default function LeadLogsPage() {
                       <td className="whitespace-nowrap px-4 py-3">
                         <p className="font-medium text-crm-ink">{LEAD_LOG_FIELD_LABELS[r.field] ?? r.field}</p>
                         {r.action !== "update" && (
-                          <p className="text-xs text-crm-muted">{r.action === "note_added" ? "Note added" : "Reset to New"}</p>
+                          <p className="text-xs text-crm-muted">{r.action === "note_added" ? "Note added" : r.action === "created" ? "Added in CRM" : "Reset to New"}</p>
                         )}
                       </td>
                       <td className="max-w-[260px] px-4 py-3 text-crm-ink-soft">
