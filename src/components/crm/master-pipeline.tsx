@@ -51,6 +51,8 @@ import {
   History,
   Database,
   Inbox,
+  Plus,
+  UserPlus,
   Layers,
   Mail,
   Phone,
@@ -69,6 +71,7 @@ import {
   tsValue,
   humanize,
   isGoogleFormLead,
+  isManualLead,
   isMetaLead,
   metaPlatformOf,
   type LeadRow,
@@ -90,6 +93,8 @@ import {
 } from "@/lib/crm/pipeline";
 import { getCurrentRole, type CrmRole } from "@/lib/crm/auth";
 import { NoteModal } from "@/components/crm/note-modal";
+import { AddLeadModal } from "@/components/crm/add-lead-modal";
+import { LEAD_ADDED_EVENT, channelLabel } from "@/lib/crm/manual-lead";
 import { EarlierFormsPanel } from "@/components/crm/earlier-forms-panel";
 import { type AnnotatedLead } from "@/lib/crm/report-generator";
 import { InlineTextSkeleton, LoadingBar, PipelineTableSkeleton } from "@/components/crm/skeletons";
@@ -118,7 +123,7 @@ const ReportModal = dynamic(
 
 type SortBy = "newest" | "oldest" | "name";
 type DateFilter = "all" | "today" | "24h" | "7d" | "single" | "range";
-type LeadSourceFilter = "all" | "website" | "client_form" | "meta" | "ads";
+type LeadSourceFilter = "all" | "website" | "client_form" | "meta" | "manual" | "ads";
 
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: "newest", label: "Newest first" },
@@ -158,6 +163,7 @@ const SOURCE_OPTIONS = [
   { key: "website", label: "Website", icon: Globe },
   { key: "client_form", label: "Google Form", icon: ClipboardList },
   { key: "meta", label: "Meta Ads", icon: Megaphone },
+  { key: "manual", label: "Manual", icon: UserPlus },
 ] as const;
 
 export function MasterPipeline() {
@@ -204,7 +210,7 @@ export function MasterPipeline() {
         localStorage.removeItem("bhookr_crm_active_date_mode");
 
         const savedSourceFilter = localStorage.getItem("bhookr_crm_active_source_filter");
-        const validSources = new Set(["all", "website", "client_form", "meta", "ads"]);
+        const validSources = new Set(["all", "website", "client_form", "meta", "manual", "ads"]);
         if (savedSourceFilter && validSources.has(savedSourceFilter)) {
           setSourceFilterState(savedSourceFilter as LeadSourceFilter);
         } else {
@@ -391,12 +397,16 @@ export function MasterPipeline() {
       if (sourceFilter !== "all") {
         const isGF = isGoogleFormLead(a.lead);
         const isMeta = isMetaLead(a.lead);
+        const isManual = isManualLead(a.lead);
+        const hasWebsite = ((a.lead as MergedLeadRow).allSources ?? ["Website Lead"]).includes("Website Lead");
         if (sourceFilter === "client_form") {
           if (!isGF) return false;
         } else if (sourceFilter === "meta") {
           if (!isMeta) return false;
+        } else if (sourceFilter === "manual") {
+          if (!isManual) return false;
         } else if (sourceFilter === "website") {
-          if (isGF || (isMeta && a.lead.leadSource === "meta")) return false;
+          if (isGF || (isMeta && a.lead.leadSource === "meta") || (isManual && !hasWebsite)) return false;
         } else if (sourceFilter === "ads") {
           const src = String(a.lead.utmSource || "").trim();
           const sub = String(a.lead.utmSubSource || "").trim();
@@ -565,6 +575,29 @@ export function MasterPipeline() {
       onError: () => toast.error("Refresh failed — using cached data"),
     });
   }, [refreshMutation]);
+
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const closeAddLead = useCallback(() => setAddLeadOpen(false), []);
+  const handleLeadAdded = useCallback(
+    (leadCode: string | null) => {
+      // Reload from the database and show the new lead straight away.
+      refreshMutation.mutate(undefined);
+      if (leadCode) setSearch(leadCode);
+    },
+    [refreshMutation]
+  );
+
+  // A lead added from the sidebar: while this page is open via an event, otherwise via ?q=<lead ID>.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) {
+      setSearch(q);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const onAdded = (e: Event) => handleLeadAdded((e as CustomEvent<{ leadCode: string | null }>).detail?.leadCode ?? null);
+    window.addEventListener(LEAD_ADDED_EVENT, onAdded);
+    return () => window.removeEventListener(LEAD_ADDED_EVENT, onAdded);
+  }, [handleLeadAdded]);
 
   const queryClient = useQueryClient();
 
@@ -877,6 +910,16 @@ export function MasterPipeline() {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          {role && !readOnly && (
+            <button
+              type="button"
+              onClick={() => setAddLeadOpen(true)}
+              className="inline-flex h-10 items-center gap-2 rounded-crm border border-crm-ink bg-crm-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crm-ink-soft"
+            >
+              <Plus className="h-4 w-4" aria-hidden />
+              Add lead
+            </button>
+          )}
           <button
             onClick={handleRefresh}
             disabled={isRefreshing}
@@ -1230,6 +1273,11 @@ export function MasterPipeline() {
                   const StatusIcon = STATUS_ICON[a.status] ?? Sparkles;
                   const isGF = isGoogleFormLead(a.lead);
                   const metaPlatform = metaPlatformOf(a.lead);
+                  const manualOnly =
+                    isManualLead(a.lead) &&
+                    !isGF &&
+                    !metaPlatform &&
+                    !((a.lead as MergedLeadRow).allSources ?? []).includes("Website Lead");
 
                   return (
                     <tr
@@ -1356,6 +1404,14 @@ export function MasterPipeline() {
                               <Facebook className="h-3.5 w-3.5" aria-hidden />
                             )}
                             {metaPlatform === "instagram" ? "Instagram" : "Facebook"}
+                          </span>
+                        ) : manualOnly ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-crm border border-crm-line bg-crm-cream px-2 py-1 text-[11px] font-medium text-crm-ink-soft"
+                            title={`Added in CRM${a.lead.addedBy ? ` by ${a.lead.addedBy}` : ""}`}
+                          >
+                            <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                            {channelLabel(a.lead.manualChannel)}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 rounded-crm border border-crm-line bg-crm-surface px-2 py-1 text-[11px] font-medium text-crm-ink-soft">
@@ -1493,6 +1549,8 @@ export function MasterPipeline() {
           }}
         />
       )}
+
+      <AddLeadModal open={addLeadOpen} role={role} onClose={closeAddLead} onCreated={handleLeadAdded} />
 
       {noteModalLead && (
         <NoteModal

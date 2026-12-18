@@ -39,6 +39,8 @@ function mapSupabaseLeadToLeadRow(row: Record<string, any>): LeadRow {
     utmSource: row.utm_source || "",
     utmSubSource: row.utm_sub_source || "",
     foodLove: row.food_love || "",
+    manualChannel: row.lead_source === "manual" ? row.manual_channel || "other" : undefined,
+    addedBy: row.added_by || undefined,
     leadSource: (row.lead_source as "website" | "client_form") || "website",
   };
 }
