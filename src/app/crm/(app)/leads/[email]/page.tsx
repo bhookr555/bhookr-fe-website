@@ -302,6 +302,11 @@ export default function LeadDetailPage() {
               <h1 className="truncate text-3xl text-crm-ink sm:text-[2.25rem]">
                 {lead.name || <span className="text-crm-muted">No name</span>}
               </h1>
+              {lead.leadCode && (
+                <p className="mt-1 font-mono text-xs text-crm-muted" title="Lead ID">
+                  {lead.leadCode}
+                </p>
+              )}
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-crm border px-2.5 py-1 text-xs font-semibold ${

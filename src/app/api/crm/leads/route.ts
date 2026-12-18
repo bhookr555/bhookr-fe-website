@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 function mapSupabaseLeadToLeadRow(row: Record<string, any>): LeadRow {
   return {
     id: row.id,
+    leadCode: row.lead_code || undefined,
     sessionId: row.session_id,
     timestamp: row.updated_at || row.created_at,
     name: row.name || "Lead",

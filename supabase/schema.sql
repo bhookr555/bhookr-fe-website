@@ -30,6 +30,7 @@ create table if not exists leads (
   updated_at              timestamptz not null default now(),
 
   -- Identity
+  -- lead_code (e.g. BHK-W-261218-00123) is added by migrations/20261218_lead_codes.sql
   name                    text,
   email                   text,
   phone_number            text,

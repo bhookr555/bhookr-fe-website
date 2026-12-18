@@ -340,6 +340,8 @@ export default function CrmLeadsPage() {
         const clean10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
 
         const haystack = [
+          row.leadCode,
+          ...((row as { earlierSubmissions?: LeadRow[] }).earlierSubmissions ?? []).map((s) => s.leadCode),
           row.name,
           row.email,
           rawPhone,
@@ -452,7 +454,7 @@ export default function CrmLeadsPage() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, email, phone, or address…"
+          placeholder="Search by lead ID, name, email, phone, or address…"
           className="w-full rounded-crm border border-crm-line bg-crm-surface px-3 py-2 text-sm text-crm-ink placeholder:text-crm-muted focus:border-crm-red focus:outline-none focus:ring-1 focus:ring-crm-red sm:max-w-sm"
         />
         <select
@@ -649,16 +651,23 @@ export default function CrmLeadsPage() {
                                     </span>
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEarlierFormsLead(row);
-                                  }}
-                                  className="font-medium text-crm-ink hover:text-crm-red hover:underline text-left"
-                                >
-                                  {row.name || <span className="text-crm-line-strong">—</span>}
-                                </button>
+                                <div className="flex flex-col leading-tight">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEarlierFormsLead(row);
+                                    }}
+                                    className="font-medium text-crm-ink hover:text-crm-red hover:underline text-left"
+                                  >
+                                    {row.name || <span className="text-crm-line-strong">—</span>}
+                                  </button>
+                                  {row.leadCode && (
+                                    <span className="font-mono text-[11px] text-crm-muted" title="Lead ID">
+                                      {row.leadCode}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </td>
                           );
