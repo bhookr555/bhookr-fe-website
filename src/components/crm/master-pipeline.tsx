@@ -914,7 +914,7 @@ export function MasterPipeline() {
             <button
               type="button"
               onClick={() => setAddLeadOpen(true)}
-              className="inline-flex h-10 items-center gap-2 rounded-crm border border-crm-ink bg-crm-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crm-ink-soft"
+              className="inline-flex h-10 items-center gap-2 rounded-crm border border-crm-ink bg-crm-solid px-3.5 text-sm font-semibold text-white transition-colors hover:bg-crm-solid-hover"
             >
               <Plus className="h-4 w-4" aria-hidden />
               Add lead
@@ -1505,7 +1505,7 @@ export function MasterPipeline() {
                           </a>
                           <Link
                             href={href}
-                            className="inline-flex h-8 items-center gap-1 rounded-crm bg-crm-ink px-3 text-xs font-semibold text-white transition-colors hover:bg-crm-red"
+                            className="inline-flex h-8 items-center gap-1 rounded-crm bg-crm-solid px-3 text-xs font-semibold text-white transition-colors hover:bg-crm-red"
                             title="View full details"
                           >
                             View
@@ -1757,7 +1757,7 @@ function EmptyAction({
       onClick={onClick}
       className={`inline-flex h-9 items-center gap-1.5 rounded-crm px-3.5 text-xs font-semibold transition-colors ${
         primary
-          ? "bg-crm-ink text-white hover:bg-crm-red"
+          ? "bg-crm-solid text-white hover:bg-crm-red"
           : "border border-crm-line bg-crm-surface text-crm-ink-soft hover:border-crm-ink hover:text-crm-ink"
       }`}
     >

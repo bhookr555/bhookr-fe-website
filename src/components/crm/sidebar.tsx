@@ -117,7 +117,7 @@ export function CrmSidebar({
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-crm-ink/40 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-40 bg-crm-scrim/40 backdrop-blur-[1px] md:hidden"
           onClick={onCloseMobile}
           aria-hidden
         />
@@ -125,7 +125,7 @@ export function CrmSidebar({
 
       <aside
         id="crm-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col overflow-hidden bg-crm-ink text-crm-cream transition-[width,transform] duration-200 ease-out md:static md:z-auto md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col overflow-hidden bg-crm-panel text-crm-panel-text transition-[width,transform] duration-200 ease-out md:static md:z-auto md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         } ${rail ? "w-64 md:w-[72px]" : "w-64"}`}
         aria-label="CRM navigation"
@@ -134,14 +134,14 @@ export function CrmSidebar({
           <BrandMark size={32} />
           <div className={`leading-tight ${rail ? "md:hidden" : ""}`}>
             <p className="crm-display text-lg text-white">Bhookr</p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-cream/50">
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-panel-text/50">
               Sales CRM
             </p>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-crm text-crm-cream/70 hover:bg-white/10 hover:text-white md:hidden"
+            className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-crm text-crm-panel-text/70 hover:bg-white/10 hover:text-white md:hidden"
             aria-label="Close menu"
           >
             <X className="h-4 w-4" aria-hidden />
@@ -165,7 +165,7 @@ export function CrmSidebar({
               <span className={rail ? "md:sr-only" : ""}>Add lead</span>
             </button>
           )}
-          <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-cream/40 ${rail ? "md:hidden" : ""}`}>
+          <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-panel-text/40 ${rail ? "md:hidden" : ""}`}>
             Workspace
           </p>
           <ul className="space-y-1">
@@ -187,10 +187,10 @@ export function CrmSidebar({
                   </span>
                   <span className={`flex items-center gap-1.5 ${rail ? "md:hidden" : ""}`}>
                     {isReadOnly && item.built && (
-                      <Eye className="h-3.5 w-3.5 text-crm-cream/60" aria-label="Read-only" />
+                      <Eye className="h-3.5 w-3.5 text-crm-panel-text/60" aria-label="Read-only" />
                     )}
                     {!item.built && (
-                      <span className="rounded-crm bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-crm-cream/60">
+                      <span className="rounded-crm bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-crm-panel-text/60">
                         Soon
                       </span>
                     )}
@@ -204,7 +204,7 @@ export function CrmSidebar({
                 return (
                   <li key={item.href}>
                     <div
-                      className={`${baseClasses} cursor-not-allowed text-crm-cream/35`}
+                      className={`${baseClasses} cursor-not-allowed text-crm-panel-text/35`}
                       aria-disabled="true"
                       title={rail ? `${item.label} (coming soon)` : "Coming soon"}
                     >
@@ -222,7 +222,7 @@ export function CrmSidebar({
                     className={`${baseClasses} ${
                       active
                         ? "bg-white/10 text-white before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-crm-red"
-                        : "text-crm-cream/70 hover:bg-white/5 hover:text-white"
+                        : "text-crm-panel-text/70 hover:bg-white/5 hover:text-white"
                     }`}
                     title={tooltip}
                     onClick={onCloseMobile}
@@ -235,7 +235,7 @@ export function CrmSidebar({
           </ul>
         </nav>
 
-        <div className={`shrink-0 border-t border-white/10 px-5 py-4 text-[11px] text-crm-cream/40 ${rail ? "md:px-0 md:text-center" : ""}`}>
+        <div className={`shrink-0 border-t border-white/10 px-5 py-4 text-[11px] text-crm-panel-text/40 ${rail ? "md:px-0 md:text-center" : ""}`}>
           <span className={rail ? "md:hidden" : ""}>Bhookr CRM · v0.1</span>
           <span className={`hidden ${rail ? "md:inline" : ""}`}>v0.1</span>
         </div>

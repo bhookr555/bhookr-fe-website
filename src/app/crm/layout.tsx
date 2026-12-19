@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { CrmThemeSync } from "@/components/crm/crm-theme";
+import { CRM_THEME_SCRIPT } from "@/lib/crm/theme";
 
 // CRM-only typography. These fonts are loaded and applied inside /crm/* only,
 // so the public website keeps its own font.
@@ -45,6 +47,8 @@ export default function CrmLayout({
     <div
       className={`${crmDisplay.variable} ${crmBody.variable} crm-root min-h-screen antialiased`}
     >
+      <script dangerouslySetInnerHTML={{ __html: CRM_THEME_SCRIPT }} />
+      <CrmThemeSync />
       {children}
     </div>
   );

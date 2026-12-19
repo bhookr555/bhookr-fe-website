@@ -226,7 +226,7 @@ export default function UtmSourcesPage() {
                     {canCreate && !debouncedSearch && !data?.setupRequired && (
                       <button
                         onClick={() => setCreateOpen(true)}
-                        className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-crm bg-crm-ink px-3.5 text-xs font-semibold text-white transition-colors hover:bg-crm-red"
+                        className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-crm bg-crm-solid px-3.5 text-xs font-semibold text-white transition-colors hover:bg-crm-red"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden />
                         Create new
@@ -392,7 +392,7 @@ function CreateUtmModal({ onClose, onCreated }: { onClose: () => void; onCreated
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-crm-ink/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-crm-scrim/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
@@ -501,7 +501,7 @@ function CreateUtmModal({ onClose, onCreated }: { onClose: () => void; onCreated
                       aria-pressed={active}
                       className={`h-7 rounded-crm border px-2.5 text-xs font-medium transition-colors ${
                         active
-                          ? "border-crm-ink bg-crm-ink text-white"
+                          ? "border-crm-ink bg-crm-solid text-white"
                           : "border-crm-line bg-crm-surface text-crm-ink-soft hover:border-crm-ink hover:text-crm-ink"
                       }`}
                     >

@@ -251,7 +251,7 @@ export function EarlierFormsPanel({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-crm bg-crm-line hover:bg-gray-300 px-4 py-2 text-xs font-semibold text-crm-ink-soft transition"
+              className="rounded-crm bg-crm-line hover:bg-crm-line-strong px-4 py-2 text-xs font-semibold text-crm-ink-soft transition"
             >
               Close
             </button>

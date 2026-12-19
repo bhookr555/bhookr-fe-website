@@ -307,7 +307,7 @@ export default function ProjectReportPage() {
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
                     {module.files.map((file, fileIdx) => (
-                      <code key={fileIdx} className="rounded-crm border border-gray-250 bg-crm-surface px-2 py-0.5 text-[11px] font-mono text-crm-ink-soft">
+                      <code key={fileIdx} className="rounded-crm border border-crm-line bg-crm-surface px-2 py-0.5 text-[11px] font-mono text-crm-ink-soft">
                         {file.split('/').pop()}
                       </code>
                     ))}

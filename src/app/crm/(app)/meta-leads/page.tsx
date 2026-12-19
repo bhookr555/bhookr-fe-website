@@ -214,7 +214,7 @@ export default function MetaLeadsPage() {
                 key={label}
                 onClick={() => { setPlatform(v); resetPage(); }}
                 aria-pressed={platform === v}
-                className={`px-3 text-xs font-medium transition-colors ${platform === v ? "bg-crm-ink text-white" : "text-crm-ink-soft hover:text-crm-ink"}`}
+                className={`px-3 text-xs font-medium transition-colors ${platform === v ? "bg-crm-solid text-white" : "text-crm-ink-soft hover:text-crm-ink"}`}
               >
                 {label}
               </button>
@@ -491,7 +491,7 @@ function LeadDrawer({
   const answers = lead.field_data ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-crm-ink/40 backdrop-blur-[1px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-crm-scrim/40 backdrop-blur-[1px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside role="dialog" aria-modal="true" aria-labelledby="meta-lead-title" className="crm-scroll h-full w-full max-w-lg overflow-y-auto bg-crm-surface shadow-[0_24px_48px_-12px_rgba(31,27,24,0.35)]">
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-crm-line bg-crm-surface px-5 py-4">
           <div className="min-w-0">

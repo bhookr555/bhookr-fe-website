@@ -179,7 +179,7 @@ export default function CrmLoginPage() {
   return (
     <main className="grid min-h-screen bg-crm-cream lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* ── Brand panel (laptop and up) ─────────────────────────────── */}
-      <aside className="relative hidden overflow-hidden bg-crm-ink p-12 text-crm-cream lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative hidden overflow-hidden bg-crm-panel p-12 text-crm-panel-text lg:flex lg:flex-col lg:justify-between">
         <div
           className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-crm-red/20 blur-3xl"
           aria-hidden
@@ -188,7 +188,7 @@ export default function CrmLoginPage() {
           <BrandMark size={40} />
           <div className="leading-tight">
             <p className="crm-display text-xl text-white">Bhookr</p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-cream/50">Sales CRM</p>
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-panel-text/50">Sales CRM</p>
           </div>
         </div>
 
@@ -196,13 +196,13 @@ export default function CrmLoginPage() {
           <h2 className="text-[2.75rem] text-white">
             Every lead, <span className="text-crm-red">one pipeline.</span>
           </h2>
-          <p className="mt-4 text-base text-crm-cream/70">
+          <p className="mt-4 text-base text-crm-panel-text/70">
             Track every enquiry from the website and Google Forms, follow up on time and turn
             interest into subscriptions.
           </p>
         </div>
 
-        <p className="relative text-xs text-crm-cream/40">© {new Date().getFullYear()} Bhookr · Staff access only</p>
+        <p className="relative text-xs text-crm-panel-text/40">© {new Date().getFullYear()} Bhookr · Staff access only</p>
       </aside>
 
       {/* ── Sign-in form ────────────────────────────────────────────── */}

@@ -634,6 +634,13 @@
 
   --color-crm-ink: #1f1b18;
   --color-crm-ink-hover: #2e2824;
+  /* Near-black used as a background (always with light text on top). Separate
+     from crm-ink, which is the text colour and turns light in dark mode. */
+  --color-crm-solid: #1f1b18;
+  --color-crm-solid-hover: #4a423c;
+  --color-crm-panel: #1f1b18; /* sidebar, login brand panel */
+  --color-crm-panel-text: #faf6f0;
+  --color-crm-scrim: #1f1b18; /* behind pop-ups */
   /* Spreadsheet theme for the CRM price sheet (Excel-style green) */
   --color-xl-green: #217346;
   --color-xl-green-dark: #185c37;
@@ -749,4 +756,125 @@
 .crm-root .xl-cell:focus-visible {
   outline: 2px solid var(--color-xl-green);
   outline-offset: -2px;
+}
+
+/* ── CRM dark mode ──────────────────────────────────────────────────────────
+ * On while <html data-crm-theme="dark"> is set (src/components/crm/crm-theme.tsx).
+ * Only CRM pages set it, so the public website is never affected.
+ * Screen only: printed pages always use the light colours. */
+@media screen {
+  html[data-crm-theme="dark"] {
+    --color-crm-cream: #000000;
+    --color-crm-cream-deep: #1f1f1f;
+    --color-crm-surface: #0d0d0d;
+    --color-crm-line: #262626;
+    --color-crm-line-strong: #404040;
+    --color-crm-ink: #f5f5f5;
+    --color-crm-ink-hover: #ffffff;
+    --color-crm-ink-soft: #d0d0d0;
+    --color-crm-muted: #9a9a9a;
+    --color-crm-solid: #3a3a3a;
+    --color-crm-solid-hover: #4d4d4d;
+    --color-crm-panel: #000000;
+    --color-crm-scrim: #000000;
+    --color-crm-red-deep: #ff9a9c;
+    --color-crm-red-soft: #3a1214;
+
+    --color-xl-green-light: #11291c;
+    --color-xl-green-hover: #1a3a29;
+    --color-xl-grid: #2e2e2e;
+    --color-xl-blank: #060606;
+    --color-xl-edit: #4a3b12;
+    --color-xl-edit-ink: #ffe08a;
+
+    /* Page edge, default borders and toast messages */
+    --background: #000000;
+    --foreground: #f5f5f5;
+    --popover: #171717;
+    --popover-foreground: #f5f5f5;
+    --border: #262626;
+
+    /* Light tints behind statuses and notices become dark tints of the same colour */
+    --color-red-50: color-mix(in oklab, var(--color-red-500) 12%, var(--color-crm-surface));
+    --color-red-100: color-mix(in oklab, var(--color-red-500) 20%, var(--color-crm-surface));
+    --color-red-200: color-mix(in oklab, var(--color-red-500) 32%, var(--color-crm-surface));
+    --color-red-300: color-mix(in oklab, var(--color-red-500) 46%, var(--color-crm-surface));
+    --color-orange-50: color-mix(in oklab, var(--color-orange-500) 12%, var(--color-crm-surface));
+    --color-orange-100: color-mix(in oklab, var(--color-orange-500) 20%, var(--color-crm-surface));
+    --color-orange-200: color-mix(in oklab, var(--color-orange-500) 32%, var(--color-crm-surface));
+    --color-orange-300: color-mix(in oklab, var(--color-orange-500) 46%, var(--color-crm-surface));
+    --color-amber-50: color-mix(in oklab, var(--color-amber-500) 12%, var(--color-crm-surface));
+    --color-amber-100: color-mix(in oklab, var(--color-amber-500) 20%, var(--color-crm-surface));
+    --color-amber-200: color-mix(in oklab, var(--color-amber-500) 32%, var(--color-crm-surface));
+    --color-amber-300: color-mix(in oklab, var(--color-amber-500) 46%, var(--color-crm-surface));
+    --color-green-50: color-mix(in oklab, var(--color-green-500) 12%, var(--color-crm-surface));
+    --color-green-100: color-mix(in oklab, var(--color-green-500) 20%, var(--color-crm-surface));
+    --color-green-200: color-mix(in oklab, var(--color-green-500) 32%, var(--color-crm-surface));
+    --color-green-300: color-mix(in oklab, var(--color-green-500) 46%, var(--color-crm-surface));
+    --color-emerald-50: color-mix(in oklab, var(--color-emerald-500) 12%, var(--color-crm-surface));
+    --color-emerald-100: color-mix(in oklab, var(--color-emerald-500) 20%, var(--color-crm-surface));
+    --color-emerald-200: color-mix(in oklab, var(--color-emerald-500) 32%, var(--color-crm-surface));
+    --color-emerald-300: color-mix(in oklab, var(--color-emerald-500) 46%, var(--color-crm-surface));
+    --color-teal-50: color-mix(in oklab, var(--color-teal-500) 12%, var(--color-crm-surface));
+    --color-teal-100: color-mix(in oklab, var(--color-teal-500) 20%, var(--color-crm-surface));
+    --color-teal-200: color-mix(in oklab, var(--color-teal-500) 32%, var(--color-crm-surface));
+    --color-teal-300: color-mix(in oklab, var(--color-teal-500) 46%, var(--color-crm-surface));
+    --color-sky-50: color-mix(in oklab, var(--color-sky-500) 12%, var(--color-crm-surface));
+    --color-sky-100: color-mix(in oklab, var(--color-sky-500) 20%, var(--color-crm-surface));
+    --color-sky-200: color-mix(in oklab, var(--color-sky-500) 32%, var(--color-crm-surface));
+    --color-sky-300: color-mix(in oklab, var(--color-sky-500) 46%, var(--color-crm-surface));
+    --color-blue-50: color-mix(in oklab, var(--color-blue-500) 12%, var(--color-crm-surface));
+    --color-blue-100: color-mix(in oklab, var(--color-blue-500) 20%, var(--color-crm-surface));
+    --color-blue-200: color-mix(in oklab, var(--color-blue-500) 32%, var(--color-crm-surface));
+    --color-blue-300: color-mix(in oklab, var(--color-blue-500) 46%, var(--color-crm-surface));
+    --color-indigo-50: color-mix(in oklab, var(--color-indigo-500) 12%, var(--color-crm-surface));
+    --color-indigo-100: color-mix(in oklab, var(--color-indigo-500) 20%, var(--color-crm-surface));
+    --color-indigo-200: color-mix(in oklab, var(--color-indigo-500) 32%, var(--color-crm-surface));
+    --color-indigo-300: color-mix(in oklab, var(--color-indigo-500) 46%, var(--color-crm-surface));
+    --color-purple-50: color-mix(in oklab, var(--color-purple-500) 12%, var(--color-crm-surface));
+    --color-purple-100: color-mix(in oklab, var(--color-purple-500) 20%, var(--color-crm-surface));
+    --color-purple-200: color-mix(in oklab, var(--color-purple-500) 32%, var(--color-crm-surface));
+    --color-purple-300: color-mix(in oklab, var(--color-purple-500) 46%, var(--color-crm-surface));
+    --color-pink-50: color-mix(in oklab, var(--color-pink-500) 12%, var(--color-crm-surface));
+    --color-pink-100: color-mix(in oklab, var(--color-pink-500) 20%, var(--color-crm-surface));
+    --color-pink-200: color-mix(in oklab, var(--color-pink-500) 32%, var(--color-crm-surface));
+    --color-pink-300: color-mix(in oklab, var(--color-pink-500) 46%, var(--color-crm-surface));
+    --color-rose-50: color-mix(in oklab, var(--color-rose-500) 12%, var(--color-crm-surface));
+    --color-rose-100: color-mix(in oklab, var(--color-rose-500) 20%, var(--color-crm-surface));
+    --color-rose-200: color-mix(in oklab, var(--color-rose-500) 32%, var(--color-crm-surface));
+    --color-rose-300: color-mix(in oklab, var(--color-rose-500) 46%, var(--color-crm-surface));
+  }
+
+  html[data-crm-theme="dark"] :is(body, .crm-root) {
+    color-scheme: dark;
+  }
+
+  /* Dark text on those tints becomes light. CRM pages and the status menu, which
+     is rendered on <body>. Solid pills (white on 700/800) stay as they are. */
+  html[data-crm-theme="dark"] body :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-red-950) { color: color-mix(in oklab, var(--color-red-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900, .text-orange-950) { color: color-mix(in oklab, var(--color-orange-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950) { color: color-mix(in oklab, var(--color-amber-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-green-950) { color: color-mix(in oklab, var(--color-green-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950) { color: color-mix(in oklab, var(--color-emerald-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-teal-950) { color: color-mix(in oklab, var(--color-teal-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950) { color: color-mix(in oklab, var(--color-sky-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) { color: color-mix(in oklab, var(--color-blue-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-indigo-950) { color: color-mix(in oklab, var(--color-indigo-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900, .text-purple-950) { color: color-mix(in oklab, var(--color-purple-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900, .text-pink-950) { color: color-mix(in oklab, var(--color-pink-400) 70%, white); }
+  html[data-crm-theme="dark"] body :is(.text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900, .text-rose-950) { color: color-mix(in oklab, var(--color-rose-400) 70%, white); }
+  html[data-crm-theme="dark"] body .text-crm-red:not(:hover) { color: #ff6f72; }
+  html[data-crm-theme="dark"] body .text-xl-green-dark { color: #a9d8bb; }
+  html[data-crm-theme="dark"] body .bg-neutral-800 { background-color: #5c5c5c; border-color: #5c5c5c; }
+
+  /* Sidebar and login panel are black on a black page: a line marks the edge. */
+  html[data-crm-theme="dark"] body aside.bg-crm-panel { border-right: 1px solid var(--color-crm-line); }
+
+  /* Receipts are paper: always black on white, on screen and in print. */
+  html[data-crm-theme="dark"] .crm-paper {
+    --color-crm-surface: #ffffff;
+    --color-crm-ink: #1f1b18;
+    --color-crm-line-strong: #d9cfc0;
+    color-scheme: light;
+  }
 }

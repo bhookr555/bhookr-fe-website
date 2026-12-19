@@ -275,7 +275,7 @@ export function AddLeadModal({
                       onClick={() => toggleMeal(meal)}
                       aria-pressed={on}
                       className={`inline-flex h-9 items-center gap-1.5 rounded-crm border px-3 text-sm transition-colors ${
-                        on ? "border-crm-ink bg-crm-ink text-white" : "border-crm-line bg-crm-surface text-crm-ink-soft hover:border-crm-ink"
+                        on ? "border-crm-ink bg-crm-solid text-white" : "border-crm-line bg-crm-surface text-crm-ink-soft hover:border-crm-ink"
                       }`}
                     >
                       {on && <Check className="h-3.5 w-3.5" aria-hidden />}
