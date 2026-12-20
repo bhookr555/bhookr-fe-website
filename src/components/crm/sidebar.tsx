@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
@@ -23,12 +23,16 @@ import {
   Megaphone,
   UserCog,
   History as HistoryIcon,
+  Plus,
   X,
 } from "lucide-react";
 import type { CrmRole } from "@/lib/crm/auth";
 import { BrandMark } from "@/components/crm/brand-mark";
 import type { CrmModule, RestrictedPage } from "@/lib/crm/permissions";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
+import { useRefreshDashboard } from "@/hooks/crm/use-dashboard-data";
+import { AddLeadModal } from "@/components/crm/add-lead-modal";
+import { LEAD_ADDED_EVENT } from "@/lib/crm/manual-lead";
 
 interface NavItem {
   /** "people" = super admin only; "lead_logs" = system admin only. */
@@ -64,7 +68,25 @@ export function CrmSidebar({
   onCloseMobile,
 }: CrmSidebarProps) {
   const pathname = usePathname();
-  const { access, isSuperAdmin, isSystemAdmin, level } = useCrmAccess();
+  const router = useRouter();
+  const { access, isSuperAdmin, isSystemAdmin, level, canEdit } = useCrmAccess();
+  const refreshDashboard = useRefreshDashboard();
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const closeAddLead = useCallback(() => setAddLeadOpen(false), []);
+  const canAddLead = Boolean(access) && canEdit("dashboard");
+
+  // After adding a lead: reload dashboard data and show the new lead on the Sales Dashboard.
+  const handleLeadAdded = useCallback(
+    (leadCode: string | null) => {
+      if (pathname === "/crm/dashboard") {
+        window.dispatchEvent(new CustomEvent(LEAD_ADDED_EVENT, { detail: { leadCode } }));
+        return;
+      }
+      refreshDashboard.mutate(undefined);
+      router.push(leadCode ? `/crm/dashboard?q=${encodeURIComponent(leadCode)}` : "/crm/dashboard");
+    },
+    [pathname, refreshDashboard, router]
+  );
 
   // Esc closes the mobile drawer
   useEffect(() => {
@@ -95,7 +117,7 @@ export function CrmSidebar({
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-crm-ink/40 backdrop-blur-[1px] md:hidden"
+          className="fixed inset-0 z-40 bg-crm-scrim/40 backdrop-blur-[1px] md:hidden"
           onClick={onCloseMobile}
           aria-hidden
         />
@@ -103,7 +125,7 @@ export function CrmSidebar({
 
       <aside
         id="crm-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col overflow-hidden bg-crm-ink text-crm-cream transition-[width,transform] duration-200 ease-out md:static md:z-auto md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-screen shrink-0 flex-col overflow-hidden bg-crm-panel text-crm-panel-text transition-[width,transform] duration-200 ease-out md:static md:z-auto md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         } ${rail ? "w-64 md:w-[72px]" : "w-64"}`}
         aria-label="CRM navigation"
@@ -112,14 +134,14 @@ export function CrmSidebar({
           <BrandMark size={32} />
           <div className={`leading-tight ${rail ? "md:hidden" : ""}`}>
             <p className="crm-display text-lg text-white">Bhookr</p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-cream/50">
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-crm-panel-text/50">
               Sales CRM
             </p>
           </div>
           <button
             type="button"
             onClick={onCloseMobile}
-            className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-crm text-crm-cream/70 hover:bg-white/10 hover:text-white md:hidden"
+            className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-crm text-crm-panel-text/70 hover:bg-white/10 hover:text-white md:hidden"
             aria-label="Close menu"
           >
             <X className="h-4 w-4" aria-hidden />
@@ -127,7 +149,23 @@ export function CrmSidebar({
         </div>
 
         <nav className="crm-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
-          <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-cream/40 ${rail ? "md:hidden" : ""}`}>
+          {canAddLead && (
+            <button
+              type="button"
+              onClick={() => {
+                setAddLeadOpen(true);
+                onCloseMobile?.();
+              }}
+              title={rail ? "Add lead" : undefined}
+              className={`mb-5 flex h-10 w-full items-center justify-center gap-2 rounded-crm bg-crm-red text-sm font-semibold text-white transition-colors hover:bg-crm-red-hover ${
+                rail ? "md:px-0" : ""
+              }`}
+            >
+              <Plus className="h-[18px] w-[18px] shrink-0" aria-hidden />
+              <span className={rail ? "md:sr-only" : ""}>Add lead</span>
+            </button>
+          )}
+          <p className={`px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-crm-panel-text/40 ${rail ? "md:hidden" : ""}`}>
             Workspace
           </p>
           <ul className="space-y-1">
@@ -149,10 +187,10 @@ export function CrmSidebar({
                   </span>
                   <span className={`flex items-center gap-1.5 ${rail ? "md:hidden" : ""}`}>
                     {isReadOnly && item.built && (
-                      <Eye className="h-3.5 w-3.5 text-crm-cream/60" aria-label="Read-only" />
+                      <Eye className="h-3.5 w-3.5 text-crm-panel-text/60" aria-label="Read-only" />
                     )}
                     {!item.built && (
-                      <span className="rounded-crm bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-crm-cream/60">
+                      <span className="rounded-crm bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-crm-panel-text/60">
                         Soon
                       </span>
                     )}
@@ -166,7 +204,7 @@ export function CrmSidebar({
                 return (
                   <li key={item.href}>
                     <div
-                      className={`${baseClasses} cursor-not-allowed text-crm-cream/35`}
+                      className={`${baseClasses} cursor-not-allowed text-crm-panel-text/35`}
                       aria-disabled="true"
                       title={rail ? `${item.label} (coming soon)` : "Coming soon"}
                     >
@@ -184,7 +222,7 @@ export function CrmSidebar({
                     className={`${baseClasses} ${
                       active
                         ? "bg-white/10 text-white before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-crm-red"
-                        : "text-crm-cream/70 hover:bg-white/5 hover:text-white"
+                        : "text-crm-panel-text/70 hover:bg-white/5 hover:text-white"
                     }`}
                     title={tooltip}
                     onClick={onCloseMobile}
@@ -197,11 +235,20 @@ export function CrmSidebar({
           </ul>
         </nav>
 
-        <div className={`shrink-0 border-t border-white/10 px-5 py-4 text-[11px] text-crm-cream/40 ${rail ? "md:px-0 md:text-center" : ""}`}>
+        <div className={`shrink-0 border-t border-white/10 px-5 py-4 text-[11px] text-crm-panel-text/40 ${rail ? "md:px-0 md:text-center" : ""}`}>
           <span className={rail ? "md:hidden" : ""}>Bhookr CRM · v0.1</span>
           <span className={`hidden ${rail ? "md:inline" : ""}`}>v0.1</span>
         </div>
       </aside>
+
+      {canAddLead && (
+        <AddLeadModal
+          open={addLeadOpen}
+          role={access?.role ?? null}
+          onClose={closeAddLead}
+          onCreated={handleLeadAdded}
+        />
+      )}
     </>
   );
 }

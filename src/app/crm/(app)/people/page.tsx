@@ -489,7 +489,7 @@ function RolesTab({ roles, loading }: { roles: CrmRoleRecord[]; loading: boolean
                                 className={`h-9 rounded-crm border px-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-crm-ink/10 disabled:opacity-70 ${LEVEL_TONE[lvl]}`}
                               >
                                 {PERMISSION_OPTIONS.map((o) => (
-                                  <option key={o.value} value={o.value} className="bg-white text-crm-ink">
+                                  <option key={o.value} value={o.value} className="bg-crm-surface text-crm-ink">
                                     {o.label}
                                   </option>
                                 ))}
@@ -556,7 +556,7 @@ function Modal({ title, subtitle, onClose, busy, children }: { title: string; su
   }, [onClose, busy]);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-crm-ink/40 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-crm-scrim/40 backdrop-blur-[1px] sm:items-center sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}
     >
       <div role="dialog" aria-modal="true" aria-label={title} className="crm-scroll max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-crm border border-crm-line bg-crm-surface shadow-[0_24px_48px_-12px_rgba(31,27,24,0.35)] sm:rounded-crm">
@@ -757,7 +757,7 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
                       aria-checked={permissions[m.id] === o.value}
                       onClick={() => setPermissions((p) => ({ ...p, [m.id]: o.value }))}
                       className={`px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                        permissions[m.id] === o.value ? "bg-crm-ink text-white" : "bg-crm-surface text-crm-ink-soft hover:text-crm-ink"
+                        permissions[m.id] === o.value ? "bg-crm-solid text-white" : "bg-crm-surface text-crm-ink-soft hover:text-crm-ink"
                       }`}
                     >
                       {o.label}

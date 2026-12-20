@@ -8,6 +8,7 @@ import { WhatsAppButton } from "@/components/shared/whatsapp-button";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { captureUtms } from "@/lib/utm";
+import { useCrmTheme } from "@/hooks/crm/use-crm-theme";
 
 /**
  * WHY these specific values:
@@ -28,10 +29,11 @@ import { captureUtms } from "@/lib/utm";
  *   automatically without any spinner or manual refresh click.
  */
 export function Providers({ children }: { children: React.ReactNode }) {
-  // The CRM has its own light-only design, so the site's light/dark theme
-  // switch is not applied on /crm routes.
+  // The CRM has its own light/dark switch (useCrmTheme), so the site's theme
+  // is not applied on /crm routes.
   const pathname = usePathname();
   const isCrm = pathname?.startsWith("/crm") ?? false;
+  const { theme: crmTheme } = useCrmTheme();
 
   useEffect(() => {
     captureUtms();
@@ -63,7 +65,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           forcedTheme={isCrm ? "light" : undefined}
         >
           {children}
-          <Toaster />
+          <Toaster {...(isCrm ? { theme: crmTheme } : {})} />
           <WhatsAppButton />
         </ThemeProvider>
       </QueryClientProvider>

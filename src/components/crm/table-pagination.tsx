@@ -100,7 +100,7 @@ export function TablePagination({
                 aria-current={p === page ? "page" : undefined}
                 className={`h-8 min-w-8 rounded-crm px-2 text-sm font-medium tabular-nums transition-colors ${
                   p === page
-                    ? "bg-crm-ink text-white"
+                    ? "bg-crm-solid text-white"
                     : "text-crm-ink-soft hover:bg-crm-cream-deep hover:text-crm-ink"
                 }`}
               >

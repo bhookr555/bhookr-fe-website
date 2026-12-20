@@ -10,6 +10,7 @@ import {
   Menu,
   ShieldCheck,
 } from "lucide-react";
+import { CrmThemeToggle } from "@/components/crm/crm-theme";
 import { type CrmRole, getRoleMeta, logoutCrm } from "@/lib/crm/auth";
 
 interface CrmTopbarProps {
@@ -67,12 +68,14 @@ export function CrmTopbar({
       </button>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        <CrmThemeToggle />
+
         {/* Login type */}
         <div
           className="flex items-center gap-2.5 rounded-crm border border-crm-line bg-crm-surface py-1.5 pl-1.5 pr-3"
           title={meta?.description}
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-crm bg-crm-ink text-[11px] font-semibold text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-crm bg-crm-solid text-[11px] font-semibold text-white">
             {initials || <ShieldCheck className="h-3.5 w-3.5" aria-hidden />}
           </span>
           <div className="leading-tight">

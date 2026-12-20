@@ -290,7 +290,7 @@ export default function LeadDetailPage() {
         <div className="h-2 bg-crm-red" aria-hidden />
         <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-start lg:justify-between sm:p-7">
           <div className="flex min-w-0 items-start gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-crm bg-crm-ink text-lg font-semibold text-white">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-crm bg-crm-solid text-lg font-semibold text-white">
               {String(lead.name || "?")
                 .trim()
                 .split(/\s+/)

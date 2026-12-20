@@ -91,7 +91,7 @@ function actorText(email: string | null | undefined, role: string | null | undef
 
 const ACTION_TONE: Record<DietPriceAuditRow["action"], string> = {
   create: "border-crm-line bg-crm-cream text-crm-ink",
-  update: "border-crm-ink/20 bg-crm-ink text-white",
+  update: "border-crm-ink/20 bg-crm-solid text-white",
   delete: "border-crm-red/30 bg-crm-red-soft text-crm-red-deep",
 };
 const ACTION_LABEL: Record<DietPriceAuditRow["action"], string> = {
@@ -581,8 +581,8 @@ function PriceSheet() {
                           : notOffered
                             ? "bg-xl-blank"
                             : col.field === "three_meal"
-                              ? "bg-white font-semibold text-crm-ink group-hover:bg-xl-green-light/40"
-                              : "bg-white text-crm-ink group-hover:bg-xl-green-light/40";
+                              ? "bg-crm-surface font-semibold text-crm-ink group-hover:bg-xl-green-light/40"
+                              : "bg-crm-surface text-crm-ink group-hover:bg-xl-green-light/40";
                     return (
                       <td
                         key={c}
@@ -608,7 +608,7 @@ function PriceSheet() {
                           onKeyDown={onKeyDown(r, c)}
                           onPaste={onPaste(r, c)}
                           className={`xl-cell block h-full w-full px-3 text-center tabular-nums placeholder:text-center placeholder:text-crm-muted/60 focus:relative focus:z-10 ${
-                            isEditing ? "cursor-text bg-white shadow-[inset_0_0_0_1px_var(--color-xl-green)]" : "cursor-cell bg-transparent caret-transparent select-none"
+                            isEditing ? "cursor-text bg-crm-surface shadow-[inset_0_0_0_1px_var(--color-xl-green)]" : "cursor-cell bg-transparent caret-transparent select-none"
                           } ${removing ? "placeholder:line-through" : ""} ${error ? "outline-solid outline-1 -outline-offset-1 outline-crm-red" : ""} ${!canEdit ? "cursor-default" : ""}`}
                         />
                       </td>
@@ -659,7 +659,7 @@ function ConfirmSaveModal({ ops, onCancel, onConfirm }: { ops: GroupOp[]; onCanc
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-crm-ink/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-crm-scrim/40 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -776,7 +776,7 @@ function PriceDelta({ from, to }: { from: number; to: number }) {
   if (diff === 0 || !from) return null;
   const pct = Math.round((diff / from) * 1000) / 10;
   return (
-    <span className={`rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${diff > 0 ? "bg-crm-ink text-white" : "bg-crm-red-soft text-crm-red-deep"}`}>
+    <span className={`rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${diff > 0 ? "bg-crm-solid text-white" : "bg-crm-red-soft text-crm-red-deep"}`}>
       {diff > 0 ? "+" : "−"}
       {formatRupees(Math.abs(diff))} ({diff > 0 ? "+" : "−"}
       {Math.abs(pct)}%)

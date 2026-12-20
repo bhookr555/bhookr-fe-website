@@ -7,6 +7,7 @@ export const LEAD_LOG_FIELDS = [
   "payment_method",
   "note",
   "meta_notes",
+  "lead_created",
 ] as const;
 
 export type LeadLogField = (typeof LEAD_LOG_FIELDS)[number];
@@ -18,6 +19,7 @@ export const LEAD_LOG_FIELD_LABELS: Record<LeadLogField, string> = {
   payment_method: "Payment method",
   note: "Note",
   meta_notes: "Meta lead notes",
+  lead_created: "Lead added",
 };
 
 export interface LeadLogRow {
@@ -29,7 +31,7 @@ export interface LeadLogRow {
   lead_name: string | null;
   lead_email: string | null;
   lead_phone: string | null;
-  action: "update" | "note_added" | "reset";
+  action: "update" | "note_added" | "reset" | "created";
   field: LeadLogField;
   old_value: string | null;
   new_value: string | null;

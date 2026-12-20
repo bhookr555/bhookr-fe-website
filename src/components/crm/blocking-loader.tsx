@@ -70,7 +70,7 @@ export function BlockingLoaderHost() {
       aria-label={label}
       // Blocks clicks at once; fades in after 150 ms so very quick saves don't flash.
       style={{ animation: "crm-overlay-in 150ms ease-out 150ms both" }}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-crm-ink/30 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-crm-scrim/30 backdrop-blur-sm"
     >
       <div className="flex flex-col items-center gap-3 rounded-crm border border-crm-line bg-crm-surface px-8 py-6 shadow-[0_24px_48px_-12px_rgba(31,27,24,0.35)]">
         <LoaderCircle className="h-9 w-9 animate-spin text-crm-red" aria-hidden />

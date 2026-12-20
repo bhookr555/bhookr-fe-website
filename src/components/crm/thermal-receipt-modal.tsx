@@ -67,7 +67,7 @@ export function ThermalReceiptModal({
 
         {/* Receipt Container Preview */}
         <div className="flex-1 overflow-y-auto bg-crm-line p-6 flex justify-center items-center">
-          <div className="w-[100mm] max-h-[150mm] overflow-hidden bg-crm-surface p-5 shadow-xl border border-crm-line-strong text-black font-mono text-xs rounded-sm box-border">
+          <div className="crm-paper w-[100mm] max-h-[150mm] overflow-hidden bg-crm-surface p-5 shadow-xl border border-crm-line-strong text-black font-mono text-xs rounded-sm box-border">
             <ReceiptContent receipt={receipt} />
           </div>
         </div>
@@ -91,7 +91,7 @@ export function ThermalReceiptModal({
       </div>
 
       {/* Actual Print Only Container (Visible strictly when printing, forced to 1 page) */}
-      <div id="thermal-receipt-print" className="hidden print:block font-mono text-xs leading-snug text-black bg-crm-surface p-4 w-[100mm] h-[150mm] max-h-[150mm] mx-auto box-border overflow-hidden">
+      <div id="thermal-receipt-print" className="crm-paper hidden print:block font-mono text-xs leading-snug text-black bg-crm-surface p-4 w-[100mm] h-[150mm] max-h-[150mm] mx-auto box-border overflow-hidden">
         <ReceiptContent receipt={receipt} />
       </div>
 
