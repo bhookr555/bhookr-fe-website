@@ -17,6 +17,7 @@
 
 import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { StatusPicker } from "@/components/crm/status-picker";
+import { askFollowup } from "@/components/crm/followup-dialog";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import {
   useCallback,
@@ -618,6 +619,8 @@ export function MasterPipeline() {
         setConvertingLead({ email, name, leadId, phone });
         return;
       }
+      const followup = newStatus === "follow_up" ? await askFollowup({ leadName: name || email }) : undefined;
+      if (followup === null) return; // cancelled: the status stays as it was
 
       const emailKey = String(email ?? "").toLowerCase().trim();
       const pKey = cleanPhoneKey(phone);
@@ -659,7 +662,7 @@ export function MasterPipeline() {
 
       // 2. Write to backend server (Firestore + Supabase leads table)
       try {
-        const res = await withBlockingLoader(setPipelineStatusApi(email, newStatus, role, { phone, leadId }));
+        const res = await withBlockingLoader(setPipelineStatusApi(email, newStatus, role, { phone, leadId, name, followup }));
         if (res.success) {
           invalidatePipeline();
           toast.success(`Moved to ${meta.label}`, {

@@ -3,6 +3,7 @@
 import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import type { CrmRole } from "@/lib/crm/auth";
 import { StatusPicker } from "@/components/crm/status-picker";
+import { askFollowup } from "@/components/crm/followup-dialog";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -264,6 +265,8 @@ export default function CrmLeadsPage() {
       toast.error("You have view-only access to the Sales Dashboard.");
       return;
     }
+    const followup = newStatus === "follow_up" ? await askFollowup({ leadName: name || email }) : undefined;
+    if (followup === null) return; // cancelled: the status stays as it was
     const emailKey = String(email ?? "").toLowerCase().trim();
     const pKey = cleanPhoneKey(phone);
     const docKey = leadId || emailKey || pKey;
@@ -300,7 +303,7 @@ export default function CrmLeadsPage() {
     }
 
     const { setPipelineStatusApi } = await import("@/lib/crm/pipeline");
-    const res = await withBlockingLoader(setPipelineStatusApi(email, newStatus, role, { phone, leadId }));
+    const res = await withBlockingLoader(setPipelineStatusApi(email, newStatus, role, { phone, leadId, name, followup }));
     if (res.success) {
       toast.success(`Moved to ${meta.label}`, {
         description: name || email,

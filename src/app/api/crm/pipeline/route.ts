@@ -2,10 +2,11 @@ import { requireCrmModule } from "@/lib/crm/access-server";
 import { NextRequest, NextResponse } from "next/server";
 import { collection } from "@/lib/db/docstore";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { PIPELINE_STATUS_VALUES, normalizeSheetStatus, type PipelineEntry, type PipelineStatus } from "@/lib/crm/pipeline";
+import { PIPELINE_STATUS_VALUES, getStatusMeta, normalizeSheetStatus, type PipelineEntry, type PipelineStatus } from "@/lib/crm/pipeline";
 import type { CrmRole } from "@/lib/crm/auth";
 import { lookupLeadContact, writePipelineStatus } from "@/lib/crm/pipeline-server";
 import { recordLeadAudit, type LeadAuditTarget } from "@/lib/crm/lead-audit";
+import { closeFollowupsForLead, parseFollowup, saveFollowup, type FollowupLead } from "@/lib/crm/followups-server";
 
 export const dynamic = "force-dynamic";
 
@@ -180,6 +181,11 @@ export async function POST(req: NextRequest) {
       email: leadEmail,
       phone: leadPhone ? String(leadPhone) : null,
     };
+    const followupLead: FollowupLead = {
+      ...auditLead,
+      code: contact?.code,
+      name: contact?.name ?? extras?.name,
+    };
 
     // ── 1. DELETE ACTION ─────────────────────────────────────────────────────
     if (action === "delete") {
@@ -196,6 +202,7 @@ export async function POST(req: NextRequest) {
       await recordLeadAudit(req, auditActor, auditLead, [
         { field: "status", action: "reset", oldValue: before?.data?.status ?? null, newValue: "new" },
       ]);
+      await closeFollowupsForLead(access, followupLead, "cancelled", "Lead status was reset");
       return NextResponse.json({ success: true, savedTo: "supabase" });
     }
 
@@ -259,6 +266,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: `Unknown status "${status}"` }, { status: 400 });
     }
 
+    // "Followup pending" needs a day. The reminder is saved first: if that fails, the
+    // status stays as it was, so no lead is left pending without a reminder.
+    if (status === "follow_up") {
+      const parsed = parseFollowup(extras?.followup);
+      if ("error" in parsed) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 });
+      const failed = await saveFollowup(access, followupLead, parsed.input);
+      if (failed) return NextResponse.json({ success: false, error: failed.error }, { status: failed.status });
+    }
+
     // 3A. crm_pipeline: the record every CRM screen reads the status from. Must succeed.
     let previous: Awaited<ReturnType<typeof writePipelineStatus>>;
     const conversionNote =
@@ -300,6 +316,9 @@ export async function POST(req: NextRequest) {
       if (conversionNote) auditChanges.push({ field: "note", action: "note_added", newValue: conversionNote });
     }
     await recordLeadAudit(req, auditActor, auditLead, auditChanges);
+    if (status !== "follow_up") {
+      await closeFollowupsForLead(access, followupLead, "done", `Lead moved to ${getStatusMeta(status).label}`);
+    }
 
     // 3B. Mirror the status on the lead's own row (website leads table or meta_leads).
     try {

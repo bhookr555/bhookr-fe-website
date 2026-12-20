@@ -3,6 +3,8 @@
 import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { CRM_POLL_MS } from "@/hooks/crm/use-dashboard-data";
 import { StatusPicker } from "@/components/crm/status-picker";
+import { askFollowup } from "@/components/crm/followup-dialog";
+import { FOLLOWUPS_QUERY_KEY, type FollowupInput } from "@/lib/crm/followups";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -58,7 +60,7 @@ async function copyText(text: string, label = "Copied") {
   }
 }
 
-async function patchLead(id: string, body: { crmStatus?: string; crmNotes?: string | null }) {
+async function patchLead(id: string, body: { crmStatus?: string; crmNotes?: string | null; followup?: FollowupInput }) {
   const res = await fetch(`/api/crm/meta-leads/${id}`, {
     method: "PATCH",
     credentials: "include",
@@ -121,10 +123,13 @@ export default function MetaLeadsPage() {
   };
 
   const changeStatus = async (lead: MetaLeadRow, next: string) => {
-    if (next === lead.crm_status) return;
+    if (next === lead.crm_status && next !== "follow_up") return;
+    const followup = next === "follow_up" ? await askFollowup({ leadName: lead.name || lead.phone }) : undefined;
+    if (followup === null) return; // cancelled: the status stays as it was
     setSavingId(lead.id);
     try {
-      applyUpdate(await withBlockingLoader(patchLead(lead.id, { crmStatus: next })));
+      applyUpdate(await withBlockingLoader(patchLead(lead.id, { crmStatus: next, followup })));
+      void queryClient.invalidateQueries({ queryKey: FOLLOWUPS_QUERY_KEY });
       toast.success(`Marked ${metaStatusMeta(next).label}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not save");

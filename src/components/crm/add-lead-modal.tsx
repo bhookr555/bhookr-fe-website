@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Loader2, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CrmRole } from "@/lib/crm/auth";
-import { PIPELINE_STATUSES, setPipelineStatusApi, type PipelineStatus } from "@/lib/crm/pipeline";
+import { askFollowup } from "@/components/crm/followup-dialog";
+import type { FollowupInput } from "@/lib/crm/followups";
+import { PIPELINE_STATUSES, saveLeadNoteApi, setPipelineStatusApi, type PipelineStatus } from "@/lib/crm/pipeline";
 import {
   MANUAL_LEAD_CHANNELS,
   MANUAL_LEAD_DIETS,
@@ -61,6 +63,8 @@ export function AddLeadModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [duplicates, setDuplicates] = useState<ManualLeadDuplicate[] | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Picked once; kept if the save has to be confirmed (possible duplicate). */
+  const followupRef = useRef<FollowupInput | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -70,6 +74,7 @@ export function AddLeadModal({
     setNote("");
     setErrors({});
     setDuplicates(null);
+    followupRef.current = null;
     const t = setTimeout(() => nameRef.current?.focus(), 50);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -100,6 +105,10 @@ export function AddLeadModal({
       setErrors(found);
       return;
     }
+    if (status === "follow_up" && !followupRef.current) {
+      followupRef.current = await askFollowup({ leadName: form.name });
+      if (!followupRef.current) return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/crm/leads/manual", {
@@ -120,13 +129,18 @@ export function AddLeadModal({
       }
 
       // Starting status and first note go through the normal pipeline API (and its audit log).
-      if (role && (status !== "new" || note.trim())) {
+      const ids = { leadId: data.id as string, phone: form.phone };
+      if (role && status !== "new") {
         const r = await setPipelineStatusApi(form.email || "", status, role, {
-          leadId: data.id,
-          notes: note.trim() || undefined,
-          phone: form.phone,
+          ...ids,
+          name: form.name,
+          followup: followupRef.current ?? undefined,
         });
-        if (!r.success) toast.error("Lead saved, but the status or note could not be saved");
+        if (!r.success) toast.error("Lead saved, but the status could not be saved", { description: r.error });
+      }
+      if (role && note.trim()) {
+        const r = await saveLeadNoteApi(form.email || "", note.trim(), role, status, ids);
+        if (!r.success) toast.error("Lead saved, but the note could not be saved", { description: r.error });
       }
 
       toast.success(`Lead added${data.leadCode ? ` · ${data.leadCode}` : ""}`);
@@ -289,7 +303,7 @@ export function AddLeadModal({
 
           <Section title="Follow-up">
             <Field label="Starting status">
-              <select value={status} onChange={(e) => setStatus(e.target.value as PipelineStatus)} className={fieldClass()}>
+              <select value={status} onChange={(e) => { setStatus(e.target.value as PipelineStatus); followupRef.current = null; }} className={fieldClass()}>
                 {PIPELINE_STATUSES.map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}

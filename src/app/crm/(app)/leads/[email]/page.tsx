@@ -2,6 +2,7 @@
 
 import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { StatusPicker } from "@/components/crm/status-picker";
+import { askFollowup } from "@/components/crm/followup-dialog";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -216,11 +217,15 @@ export default function LeadDetailPage() {
       setConvertOpen(true);
       return;
     }
+    const followup = newStatus === "follow_up" ? await askFollowup({ leadName: String(lead?.name || email) }) : undefined;
+    if (followup === null) return; // cancelled: the status stays as it was
     setActionError(null);
     const res = await withBlockingLoader(
       setPipelineStatusApi(email, newStatus, role, {
         phone: lead?.phoneNumber,
         leadId: lead?.id,
+        name: lead?.name ? String(lead.name) : undefined,
+        followup,
       })
     );
     if (!res.success) {
