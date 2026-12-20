@@ -4,12 +4,13 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { META_LEAD_STATUS_VALUES } from "@/lib/crm/meta-leads";
 import { writePipelineStatus } from "@/lib/crm/pipeline-server";
 import { recordLeadAudit, type LeadAuditChange } from "@/lib/crm/lead-audit";
-import type { PipelineStatus } from "@/lib/crm/pipeline";
+import { getStatusMeta, type PipelineStatus } from "@/lib/crm/pipeline";
+import { closeFollowupsForLead, parseFollowup, saveFollowup, type FollowupLead } from "@/lib/crm/followups-server";
 
 export const dynamic = "force-dynamic";
 
 /**
- * PATCH /api/crm/meta-leads/:id   { crmStatus?, crmNotes? }
+ * PATCH /api/crm/meta-leads/:id   { crmStatus?, crmNotes?, followup? }
  * The sales team's status and notes for one Meta lead. Needs "View & update" on Meta Leads.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ success: false, error: "Invalid id" }, { status: 400 });
   }
 
-  let body: { crmStatus?: unknown; crmNotes?: unknown };
+  let body: { crmStatus?: unknown; crmNotes?: unknown; followup?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -51,9 +52,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // Values before the change, for the audit log.
   const { data: before } = await supabaseAdmin
     .from("meta_leads")
-    .select("crm_status, crm_notes")
+    .select("crm_status, crm_notes, name, email, phone, lead_code")
     .eq("id", id)
     .maybeSingle();
+  if (!before) return NextResponse.json({ success: false, error: "Lead not found" }, { status: 404 });
+
+  // "Followup pending" needs a day. Saved first, so no lead is left pending without a reminder.
+  const followupLead: FollowupLead = {
+    key: id, leadId: id, code: before.lead_code, name: before.name, email: before.email, phone: before.phone, source: "meta",
+  };
+  if (update.crm_status === "follow_up") {
+    const parsed = parseFollowup(body.followup);
+    if ("error" in parsed) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 });
+    const failed = await saveFollowup(access, followupLead, parsed.input);
+    if (failed) return NextResponse.json({ success: false, error: failed.error }, { status: failed.status });
+  }
 
   const { data, error } = await supabaseAdmin
     .from("meta_leads")
@@ -79,6 +92,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     } catch (err) {
       console.warn("[meta-leads] crm_pipeline sync failed:", err);
     }
+  }
+  if (update.crm_status && update.crm_status !== "follow_up") {
+    const label = getStatusMeta(update.crm_status as PipelineStatus).label;
+    await closeFollowupsForLead(access, followupLead, "done", `Lead moved to ${label}`);
   }
   const changes: LeadAuditChange[] = [];
   if (update.crm_status !== undefined) changes.push({ field: "status", oldValue: before?.crm_status ?? "new", newValue: update.crm_status });

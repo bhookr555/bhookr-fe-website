@@ -75,7 +75,8 @@ export function StatusPicker({
   };
   const pick = (v: PipelineStatus) => {
     close();
-    if (v !== current.value) onChange(v);
+    // Picking "Followup pending" again lets the person set or change the day.
+    if (v !== current.value || v === "follow_up") onChange(v);
   };
 
   useLayoutEffect(() => {

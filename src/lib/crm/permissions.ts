@@ -79,12 +79,13 @@ export function normalizePermissions(value: unknown): PermissionMap {
 /** Role that can open Lead logs (the lead audit trail). */
 export const SYSTEM_ADMIN_ROLE = "system_admin";
 
-/** Pages outside the per-module permissions: People (super admin) and Lead logs (system admin). */
-export type RestrictedPage = "people" | "lead_logs";
+/** Pages outside the per-module permissions: People (super admin), Lead logs (system admin), Followups (anyone who works with leads). */
+export type RestrictedPage = "people" | "lead_logs" | "followups";
 
 export function moduleForPath(pathname: string): CrmModule | RestrictedPage | null {
   if (pathname === "/crm/people" || pathname.startsWith("/crm/people/")) return "people";
   if (pathname === "/crm/lead-logs" || pathname.startsWith("/crm/lead-logs/")) return "lead_logs";
+  if (pathname === "/crm/followups" || pathname.startsWith("/crm/followups/")) return "followups";
   for (const m of CRM_MODULES) {
     for (const base of [m.href, ...(m.extraPaths ?? [])]) {
       if (pathname === base || pathname.startsWith(`${base}/`)) return m.id;

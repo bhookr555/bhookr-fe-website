@@ -5,6 +5,7 @@ import { CrmSidebar } from "@/components/crm/sidebar";
 import { CrmTopbar } from "@/components/crm/topbar";
 import { ModuleGuard } from "@/components/crm/module-guard";
 import { BlockingLoaderHost } from "@/components/crm/blocking-loader";
+import { FollowupDialogHost } from "@/components/crm/followup-dialog";
 import { installSilentRefresh } from "@/lib/crm/auth-client";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 
@@ -75,6 +76,8 @@ export default function CrmAppLayout({ children }: { children: React.ReactNode }
       </div>
       {/* Full-screen blurred overlay + centred spinner while a lead status is saving */}
       <BlockingLoaderHost />
+      {/* Asks for the day when a lead is marked "Followup pending" */}
+      <FollowupDialogHost />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import {
   IndianRupee,
   Megaphone,
   UserCog,
+  CalendarClock,
   History as HistoryIcon,
   Plus,
   X,
@@ -31,11 +32,13 @@ import { BrandMark } from "@/components/crm/brand-mark";
 import type { CrmModule, RestrictedPage } from "@/lib/crm/permissions";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useRefreshDashboard } from "@/hooks/crm/use-dashboard-data";
+import { useFollowupCounts } from "@/hooks/crm/use-followups";
+import { canOpenFollowups } from "@/lib/crm/followups";
 import { AddLeadModal } from "@/components/crm/add-lead-modal";
 import { LEAD_ADDED_EVENT } from "@/lib/crm/manual-lead";
 
 interface NavItem {
-  /** "people" = super admin only; "lead_logs" = system admin only. */
+  /** "people" = super admin only; "lead_logs" = system admin only; "followups" = anyone who works with leads. */
   moduleId: CrmModule | RestrictedPage;
   label: string;
   href: string;
@@ -45,6 +48,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { moduleId: "dashboard", label: "Sales Dashboard", href: "/crm/dashboard", icon: LayoutDashboard, built: true },
+  { moduleId: "followups", label: "Followup Reminders", href: "/crm/followups", icon: CalendarClock, built: true },
   { moduleId: "meta", label: "Meta Leads", href: "/crm/meta-leads", icon: Megaphone, built: true },
   { moduleId: "utm", label: "UTM Sources", href: "/crm/utm", icon: Link2, built: true },
   { moduleId: "pricing", label: "Prices", href: "/crm/pricing", icon: IndianRupee, built: true },
@@ -71,6 +75,8 @@ export function CrmSidebar({
   const router = useRouter();
   const { access, isSuperAdmin, isSystemAdmin, level, canEdit } = useCrmAccess();
   const refreshDashboard = useRefreshDashboard();
+  const followupCounts = useFollowupCounts();
+  const followupsDue = followupCounts ? followupCounts.today + followupCounts.overdue : 0;
   const [addLeadOpen, setAddLeadOpen] = useState(false);
   const closeAddLead = useCallback(() => setAddLeadOpen(false), []);
   const canAddLead = Boolean(access) && canEdit("dashboard");
@@ -106,7 +112,9 @@ export function CrmSidebar({
           ? isSuperAdmin
           : item.moduleId === "lead_logs"
             ? isSystemAdmin
-            : level(item.moduleId) !== "none"
+            : item.moduleId === "followups"
+              ? canOpenFollowups(access)
+              : level(item.moduleId) !== "none"
       );
 
   // On mobile the drawer always shows full labels.
@@ -172,7 +180,7 @@ export function CrmSidebar({
             {visibleItems.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const isReadOnly =
-                item.moduleId !== "people" && item.moduleId !== "lead_logs" && level(item.moduleId) === "read";
+                item.moduleId !== "people" && item.moduleId !== "lead_logs" && item.moduleId !== "followups" && level(item.moduleId) === "read";
               const Icon = item.icon;
 
               const baseClasses = `group relative flex items-center gap-2 rounded-crm py-2.5 text-sm font-medium transition-colors ${
@@ -185,6 +193,16 @@ export function CrmSidebar({
                     <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
                     <span className={rail ? "md:sr-only" : ""}>{item.label}</span>
                   </span>
+                  {item.moduleId === "followups" && followupsDue > 0 && (
+                    <span
+                      className={`ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-crm-red px-1.5 text-[10px] font-bold tabular-nums text-white ${
+                        rail ? "md:absolute md:right-1 md:top-1 md:h-4 md:min-w-4 md:px-1 md:text-[9px]" : ""
+                      }`}
+                      aria-label={`${followupsDue} due today or overdue`}
+                    >
+                      {followupsDue > 99 ? "99+" : followupsDue}
+                    </span>
+                  )}
                   <span className={`flex items-center gap-1.5 ${rail ? "md:hidden" : ""}`}>
                     {isReadOnly && item.built && (
                       <Eye className="h-3.5 w-3.5 text-crm-panel-text/60" aria-label="Read-only" />

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ShieldOff } from "lucide-react";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { CRM_MODULES, moduleForPath } from "@/lib/crm/permissions";
+import { canOpenFollowups } from "@/lib/crm/followups";
 import { ListPageSkeleton } from "@/components/crm/skeletons";
 import { logoutCrm } from "@/lib/crm/auth";
 
@@ -28,7 +29,9 @@ export function ModuleGuard({ children }: { children: React.ReactNode }) {
         ? isSuperAdmin
         : pageModule === "lead_logs"
           ? isSystemAdmin
-          : canView(pageModule));
+          : pageModule === "followups"
+            ? canOpenFollowups(access)
+            : canView(pageModule));
   const firstAllowed = access ? CRM_MODULES.find((m) => canView(m.id)) : undefined;
 
   useEffect(() => {

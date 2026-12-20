@@ -46,20 +46,20 @@ function emailKey(email?: string | null): string {
 /** Email and phone of a lead id, from the website leads table or meta_leads. */
 export async function lookupLeadContact(
   leadId: string
-): Promise<{ name: string | null; email: string | null; phone: string | null; source: "leads" | "meta" } | null> {
+): Promise<{ name: string | null; email: string | null; phone: string | null; code: string | null; source: "leads" | "meta" } | null> {
   if (!UUID_RE.test(leadId)) return null;
   const { data: lead } = await supabaseAdmin
     .from("leads")
-    .select("name, email, phone_number")
+    .select("name, email, phone_number, lead_code")
     .eq("id", leadId)
     .maybeSingle();
-  if (lead) return { name: lead.name ?? null, email: lead.email ?? null, phone: lead.phone_number ?? null, source: "leads" };
+  if (lead) return { name: lead.name ?? null, email: lead.email ?? null, phone: lead.phone_number ?? null, code: lead.lead_code ?? null, source: "leads" };
   const { data: meta } = await supabaseAdmin
     .from("meta_leads")
-    .select("name, email, phone")
+    .select("name, email, phone, lead_code")
     .eq("id", leadId)
     .maybeSingle();
-  if (meta) return { name: meta.name ?? null, email: meta.email ?? null, phone: meta.phone ?? null, source: "meta" };
+  if (meta) return { name: meta.name ?? null, email: meta.email ?? null, phone: meta.phone ?? null, code: meta.lead_code ?? null, source: "meta" };
   return null;
 }
 

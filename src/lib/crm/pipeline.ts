@@ -9,6 +9,7 @@
  */
 
 import type { CrmRole } from "@/lib/crm/auth";
+import type { FollowupInput } from "@/lib/crm/followups";
 
 export type PipelineStatus =
   | "follow_up"
@@ -437,6 +438,10 @@ export async function setPipelineStatusApi(
   role: CrmRole,
   extras?: {
     leadId?: string;
+    /** Lead name, used for the reminder when the lead has no row id. */
+    name?: string;
+    /** Required when status is "follow_up". */
+    followup?: FollowupInput;
     notes?: string;
     planType?: string;
     amount?: number;
