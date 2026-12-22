@@ -35,9 +35,20 @@ export default function TermsPage() {
               </p>
 
               <h2 className="mb-6 text-3xl font-bold md:text-4xl">Delivery Timings</h2>
-              <p className="text-lg text-gray-600 dark:text-gray-300 leading-relaxed mb-8">
+              <p className="text-lg text-gray-600 dark:text-gray-300 leading-relaxed mb-4">
                 Meals will only be delivered within the slot timings specified by BHOOKR. Customized delivery timings are not available. For flexibility, you may choose to pick up your meal from our outlet during operating hours.
               </p>
+              <ul className="list-disc pl-6 text-lg text-gray-600 dark:text-gray-300 leading-relaxed mb-8 space-y-2">
+                <li>
+                  <strong>Breakfast:</strong> delivered between 6:30 AM and 9:00 AM.
+                </li>
+                <li>
+                  <strong>Lunch:</strong> delivered between 9:00 AM and 11:00 AM. If you subscribe to both Breakfast and Lunch, your lunch will be delivered together with your breakfast.
+                </li>
+                <li>
+                  <strong>Dinner:</strong> delivered between 5:00 PM and 8:00 PM.
+                </li>
+              </ul>
 
               <h2 className="mb-6 text-3xl font-bold md:text-4xl">Meal Modifications</h2>
               <p className="text-lg text-gray-600 dark:text-gray-300 leading-relaxed mb-8">
