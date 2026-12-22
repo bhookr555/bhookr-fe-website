@@ -4,6 +4,7 @@ import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import type { CrmRole } from "@/lib/crm/auth";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { askFollowup } from "@/components/crm/followup-dialog";
+import { needsReminder } from "@/lib/crm/followups";
 import { useCrmAccess } from "@/hooks/crm/use-crm-access";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -265,7 +266,7 @@ export default function CrmLeadsPage() {
       toast.error("You have view-only access to the Sales Dashboard.");
       return;
     }
-    const followup = newStatus === "follow_up" ? await askFollowup({ leadName: name || email }) : undefined;
+    const followup = needsReminder(newStatus) ? await askFollowup({ leadName: name || email }) : undefined;
     if (followup === null) return; // cancelled: the status stays as it was
     const emailKey = String(email ?? "").toLowerCase().trim();
     const pKey = cleanPhoneKey(phone);

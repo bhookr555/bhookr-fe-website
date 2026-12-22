@@ -5,6 +5,7 @@ import { META_LEAD_STATUS_VALUES } from "@/lib/crm/meta-leads";
 import { writePipelineStatus } from "@/lib/crm/pipeline-server";
 import { recordLeadAudit, type LeadAuditChange } from "@/lib/crm/lead-audit";
 import { getStatusMeta, type PipelineStatus } from "@/lib/crm/pipeline";
+import { needsReminder } from "@/lib/crm/followups";
 import { closeFollowupsForLead, parseFollowup, saveFollowup, type FollowupLead } from "@/lib/crm/followups-server";
 
 export const dynamic = "force-dynamic";
@@ -57,11 +58,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .maybeSingle();
   if (!before) return NextResponse.json({ success: false, error: "Lead not found" }, { status: 404 });
 
-  // "Followup pending" needs a day. Saved first, so no lead is left pending without a reminder.
+  // Followup pending, Hot prospect and Future prospect need a reminder day. Saved first, so no lead is left pending without a reminder.
   const followupLead: FollowupLead = {
     key: id, leadId: id, code: before.lead_code, name: before.name, email: before.email, phone: before.phone, source: "meta",
   };
-  if (update.crm_status === "follow_up") {
+  if (needsReminder(update.crm_status)) {
     const parsed = parseFollowup(body.followup);
     if ("error" in parsed) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 });
     const failed = await saveFollowup(access, followupLead, parsed.input);
@@ -93,7 +94,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       console.warn("[meta-leads] crm_pipeline sync failed:", err);
     }
   }
-  if (update.crm_status && update.crm_status !== "follow_up") {
+  if (update.crm_status && !needsReminder(update.crm_status)) {
     const label = getStatusMeta(update.crm_status as PipelineStatus).label;
     await closeFollowupsForLead(access, followupLead, "done", `Lead moved to ${label}`);
   }

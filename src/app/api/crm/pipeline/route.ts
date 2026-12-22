@@ -6,6 +6,7 @@ import { PIPELINE_STATUS_VALUES, getStatusMeta, normalizeSheetStatus, type Pipel
 import type { CrmRole } from "@/lib/crm/auth";
 import { lookupLeadContact, writePipelineStatus } from "@/lib/crm/pipeline-server";
 import { recordLeadAudit, type LeadAuditTarget } from "@/lib/crm/lead-audit";
+import { needsReminder } from "@/lib/crm/followups";
 import { closeFollowupsForLead, parseFollowup, saveFollowup, type FollowupLead } from "@/lib/crm/followups-server";
 
 export const dynamic = "force-dynamic";
@@ -266,9 +267,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: `Unknown status "${status}"` }, { status: 400 });
     }
 
-    // "Followup pending" needs a day. The reminder is saved first: if that fails, the
+    // Followup pending, Hot prospect and Future prospect need a reminder day. The reminder is saved first: if that fails, the
     // status stays as it was, so no lead is left pending without a reminder.
-    if (status === "follow_up") {
+    if (needsReminder(status)) {
       const parsed = parseFollowup(extras?.followup);
       if ("error" in parsed) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 });
       const failed = await saveFollowup(access, followupLead, parsed.input);
@@ -316,7 +317,7 @@ export async function POST(req: NextRequest) {
       if (conversionNote) auditChanges.push({ field: "note", action: "note_added", newValue: conversionNote });
     }
     await recordLeadAudit(req, auditActor, auditLead, auditChanges);
-    if (status !== "follow_up") {
+    if (!needsReminder(status)) {
       await closeFollowupsForLead(access, followupLead, "done", `Lead moved to ${getStatusMeta(status).label}`);
     }
 

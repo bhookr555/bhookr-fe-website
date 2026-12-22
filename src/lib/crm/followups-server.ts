@@ -50,7 +50,7 @@ export async function getScopedFollowup(access: CrmAccess, id: string) {
   return { row: data as FollowupRow | null, error };
 }
 
-/** Checks the date picked with a "Followup pending" status. */
+/** Checks the date picked with a reminder status (Followup pending, Hot / Future prospect). */
 export function parseFollowup(raw: unknown): { input: FollowupInput } | { error: string } {
   const f = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const error = followupDateError(f.dueDate, f.dueTime);
@@ -121,7 +121,7 @@ export async function saveFollowup(
 }
 
 /**
- * The lead moved on from "Followup pending": close every open reminder for it
+ * The lead moved to a status without reminders: close every open reminder for it
  * (also ones saved under another entry of the same phone number). Never fails the status change.
  */
 export async function closeFollowupsForLead(
