@@ -4,7 +4,7 @@ import { withBlockingLoader } from "@/components/crm/blocking-loader";
 import { CRM_POLL_MS } from "@/hooks/crm/use-dashboard-data";
 import { StatusPicker } from "@/components/crm/status-picker";
 import { askFollowup } from "@/components/crm/followup-dialog";
-import { FOLLOWUPS_QUERY_KEY, type FollowupInput } from "@/lib/crm/followups";
+import { FOLLOWUPS_QUERY_KEY, needsReminder, type FollowupInput } from "@/lib/crm/followups";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -123,8 +123,8 @@ export default function MetaLeadsPage() {
   };
 
   const changeStatus = async (lead: MetaLeadRow, next: string) => {
-    if (next === lead.crm_status && next !== "follow_up") return;
-    const followup = next === "follow_up" ? await askFollowup({ leadName: lead.name || lead.phone }) : undefined;
+    if (next === lead.crm_status && !needsReminder(next)) return;
+    const followup = needsReminder(next) ? await askFollowup({ leadName: lead.name || lead.phone }) : undefined;
     if (followup === null) return; // cancelled: the status stays as it was
     setSavingId(lead.id);
     try {

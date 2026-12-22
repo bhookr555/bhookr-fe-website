@@ -76,7 +76,7 @@ export default function CrmAppLayout({ children }: { children: React.ReactNode }
       </div>
       {/* Full-screen blurred overlay + centred spinner while a lead status is saving */}
       <BlockingLoaderHost />
-      {/* Asks for the day when a lead is marked "Followup pending" */}
+      {/* Asks for the day when a lead is marked Followup pending, Hot prospect or Future prospect */}
       <FollowupDialogHost />
     </div>
   );

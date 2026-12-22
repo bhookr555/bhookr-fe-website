@@ -5,7 +5,7 @@ import { AlertTriangle, Check, Loader2, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CrmRole } from "@/lib/crm/auth";
 import { askFollowup } from "@/components/crm/followup-dialog";
-import type { FollowupInput } from "@/lib/crm/followups";
+import { needsReminder, type FollowupInput } from "@/lib/crm/followups";
 import { PIPELINE_STATUSES, saveLeadNoteApi, setPipelineStatusApi, type PipelineStatus } from "@/lib/crm/pipeline";
 import {
   MANUAL_LEAD_CHANNELS,
@@ -105,7 +105,7 @@ export function AddLeadModal({
       setErrors(found);
       return;
     }
-    if (status === "follow_up" && !followupRef.current) {
+    if (needsReminder(status) && !followupRef.current) {
       followupRef.current = await askFollowup({ leadName: form.name });
       if (!followupRef.current) return;
     }

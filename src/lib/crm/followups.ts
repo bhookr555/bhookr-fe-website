@@ -22,7 +22,14 @@ export function canEditFollowups({ permissions: p }: ModuleLevels): boolean {
   return p.dashboard === "write" || p.meta === "write";
 }
 
-/** What the person picks when marking a lead "Followup pending". */
+/** Statuses that ask for a reminder date. Moving a lead to any other status closes its reminders. */
+export const REMINDER_STATUSES: readonly string[] = ["follow_up", "hot_prospect", "future_prospect"];
+
+export function needsReminder(status: unknown): boolean {
+  return typeof status === "string" && REMINDER_STATUSES.includes(status);
+}
+
+/** What the person picks when marking a lead with one of REMINDER_STATUSES. */
 export interface FollowupInput {
   /** YYYY-MM-DD, India time. */
   dueDate: string;

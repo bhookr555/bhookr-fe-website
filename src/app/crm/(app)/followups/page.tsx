@@ -264,7 +264,7 @@ export default function FollowupsPage() {
                     <Inbox className="h-5 w-5" aria-hidden />
                   </span>
                   <p className="crm-display mt-4 text-lg text-crm-ink">{emptyText}</p>
-                  <p className="mt-1 text-sm text-crm-muted">Mark a lead as “Followup pending” and pick a day to add one.</p>
+                  <p className="mt-1 text-sm text-crm-muted">Mark a lead as Followup pending, Hot prospect or Future prospect and pick a day to add one.</p>
                 </td>
               </tr>
             ) : (

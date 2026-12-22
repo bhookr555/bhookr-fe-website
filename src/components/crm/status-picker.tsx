@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { PIPELINE_STATUSES, getStatusMeta, type PipelineStatus } from "@/lib/crm/pipeline";
+import { needsReminder } from "@/lib/crm/followups";
 import { STATUS_ICON } from "@/components/crm/status-visuals";
 
 const GROUPS: { key: "open" | "unreachable" | "closed"; label: string }[] = [
@@ -75,8 +76,8 @@ export function StatusPicker({
   };
   const pick = (v: PipelineStatus) => {
     close();
-    // Picking "Followup pending" again lets the person set or change the day.
-    if (v !== current.value || v === "follow_up") onChange(v);
+    // Picking a reminder status again lets the person set or change the day.
+    if (v !== current.value || needsReminder(v)) onChange(v);
   };
 
   useLayoutEffect(() => {

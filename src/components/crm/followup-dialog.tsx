@@ -10,7 +10,7 @@ import { addDays, followupDateError, formatDay, istToday, type FollowupInput } f
  *   const followup = await askFollowup({ leadName });
  *   if (!followup) return; // cancelled
  *
- * Used when a lead is marked "Followup pending" and to reschedule one.
+ * Used when a lead is marked Followup pending, Hot prospect or Future prospect, and to reschedule one.
  * <FollowupDialogHost /> is mounted once in the CRM layout.
  */
 interface Ask {
